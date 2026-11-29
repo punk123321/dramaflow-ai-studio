@@ -15,6 +15,7 @@ import '../core/te_compile.dart';
 import '../core/te_frames.dart';
 import '../core/te_preview.dart';
 import '../core/theme.dart';
+import '../core/concat_effect_engine.dart';
 import '../core/sub_presets.dart';
 import '../core/timeline.dart';
 import '../core/transformative_plan.dart';
@@ -43,14 +44,15 @@ import 'widgets.dart';
 List<SrtEntry> _parseEntries(String text) => parseSrt(text).entries;
 
 class EditorPanel extends StatefulWidget {
-  const EditorPanel({super.key, required this.project, this.pinned = false});
+  const EditorPanel({super.key, required this.project, this.pinned = false, this.onExport});
 
   final Project project;
 
-  /// True on the Video Editor page: preview, play bar and tools stay at the
-  /// top and only the part under them scrolls (like a phone video editor).
+  /// True on the Video Editor page: renders the full-screen Concat-style dark
+  /// editor layout (Top Bar, Preview, Transport, Timeline, Bottom 6-Tab Bar).
   /// False in the workflow list, where the whole panel scrolls with the page.
   final bool pinned;
+  final VoidCallback? onExport;
 
   @override
   State<EditorPanel> createState() => _EditorPanelState();
@@ -430,6 +432,14 @@ class _EditorPanelState extends State<EditorPanel> {
   }
 
   String _toolGroup = 'text';
+  String? _concatTab; // 'edit' | 'audio' | 'text' | 'stickers' | 'overlay' | 'effects'
+  String _exportRes = '1080P';
+  String _canvasAspect = '9:16';
+  int _canvasBgColor = 0xFF000000;
+  double _clipOpacity = 1.0;
+  String _animTab = 'In'; // 'In' | 'Out' | 'Loop'
+  String _animPreset = 'None';
+  String _maskShape = 'None';
 
   /// Tool tabs, like a phone video editor: one group of tools at a time.
   static const _toolGroups = <String, String>{
@@ -929,10 +939,10 @@ class _EditorPanelState extends State<EditorPanel> {
               final factor = (pct.abs() / 100.0).clamp(0.0, 1.0);
               final updated = {...op.params, 'intensity': pct.round()};
               if (updated.containsKey('strength')) {
-                updated['strength'] = double.parse((factor * 35.0).toStringAsFixed(1));
+                updated['strength'] = double.parse((5.0 + factor * 50.0).clamp(5.0, 60.0).toStringAsFixed(1));
               }
               if (updated.containsKey('size')) {
-                updated['size'] = double.parse((0.04 + factor * 0.16).toStringAsFixed(3));
+                updated['size'] = double.parse((0.04 + factor * 0.45).clamp(0.03, 0.95).toStringAsFixed(3));
               }
               _changeOp(op.copyWith(params: updated), save);
             },
@@ -1106,28 +1116,972 @@ class _EditorPanelState extends State<EditorPanel> {
         const SizedBox(height: 10),
         FilledButton(onPressed: _markDone, child: const Text('Editor ပြီးပြီ')),
     ];
-    if (!widget.pinned) {
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (final w in children) if (w is! _PinBreak) w]);
+    if (widget.pinned) {
+      return _buildConcatFullScreen(context, issues, remapped);
     }
-    // Pinned: the hint and the messages go below the break, the preview, play
-    // bar and tools stay on top.
-    final at = children.indexWhere((w) => w is _PinBreak);
-    final head = children.sublist(0, at);
-    final hint = head.take(2).toList();
-    final top = head.skip(2).toList();
-    final rest = children.sublist(at + 1);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ...top,
-        Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.only(bottom: 28),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [...rest, ...hint]),
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (final w in children) if (w is! _PinBreak) w]);
+  }
+
+
+  // ---- Full-Screen Concat-Style Dark Editor UI (pinned == true) ----
+
+  String _clockMs(int ms) {
+    final safe = ms < 0 ? 0 : ms;
+    final totalSec = safe ~/ 1000;
+    final m = (totalSec ~/ 60).toString().padLeft(2, '0');
+    final s = (totalSec % 60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
+  Widget _buildConcatFullScreen(BuildContext context, List<TimelineIssue> issues, List<SrtEntry> remapped) {
+    const bg = Color(0xFF0B0C0E);
+    const barBg = Color(0xFF0E1012);
+    const lime = Color(0xFFA3E635);
+    final c = _vc;
+    final dur = (c?.value.duration.inMilliseconds ?? 0) > 0 ? c!.value.duration.inMilliseconds : _sourceMs;
+    final pos = _posMs < 0 ? 0 : (dur > 0 && _posMs > dur ? dur : _posMs);
+    final sel = _selected;
+
+    return Container(
+      color: bg,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // 1. TOP BAR (X | Project Name | 1080P v | Export)
+          Container(
+            height: 52,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            color: bg,
+            child: Row(
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.close_rounded, color: Colors.white, size: 24),
+                  onPressed: () => Navigator.of(context).maybePop(),
+                ),
+                Expanded(
+                  child: Text(
+                    widget.project.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () {
+                    setState(() {
+                      _exportRes = _exportRes == '1080P' ? '4K' : (_exportRes == '4K' ? '720P' : '1080P');
+                    });
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF17191C),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Colors.white12),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(_exportRes, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
+                        const SizedBox(width: 2),
+                        const Icon(Icons.keyboard_arrow_down_rounded, color: Colors.white70, size: 16),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ElevatedButton(
+                  onPressed: widget.onExport ?? _markDone,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: lime,
+                    foregroundColor: Colors.black,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    minimumSize: Size.zero,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                  ),
+                  child: const Text('Export', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+                ),
+              ],
+            ),
           ),
-        ),
-      ],
+
+          if (_msg != null || _error != null)
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: (_error != null ? DfColors.danger : DfColors.ok).withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                children: [
+                  Expanded(child: Text(_error ?? _msg!, style: const TextStyle(fontSize: 12, color: Colors.white))),
+                  InkWell(
+                    onTap: () => setState(() {
+                      _error = null;
+                      _msg = null;
+                    }),
+                    child: const Icon(Icons.close, size: 16, color: Colors.white70),
+                  ),
+                ],
+              ),
+            ),
+
+          // 2. PREVIEW STAGE (Pure Black Canvas)
+          Expanded(
+            flex: 5,
+            child: Container(
+              color: Colors.black,
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: _buildConcatPreviewCanvas(c, dur),
+            ),
+          ),
+
+          // 3. TRANSPORT BAR (00:00 / 00:00 | ▶ | Undo Redo Fullscreen)
+          Container(
+            height: 46,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            color: bg,
+            child: Row(
+              children: [
+                Text(
+                  '${_clockMs(pos)} / ${_clockMs(dur)}',
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: [ui.FontFeature.tabularFigures()],
+                  ),
+                ),
+                const Spacer(),
+                IconButton(
+                  iconSize: 30,
+                  onPressed: _togglePlay,
+                  icon: Icon(
+                    c != null && c.value.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                    color: Colors.white,
+                  ),
+                ),
+                const Spacer(),
+                IconButton(
+                  tooltip: 'Undo',
+                  onPressed: _undo.isEmpty ? null : _undoOp,
+                  icon: Icon(Icons.undo_rounded, size: 20, color: _undo.isEmpty ? Colors.white24 : Colors.white),
+                ),
+                IconButton(
+                  tooltip: 'Redo',
+                  onPressed: _redo.isEmpty ? null : _redoOp,
+                  icon: Icon(Icons.redo_rounded, size: 20, color: _redo.isEmpty ? Colors.white24 : Colors.white),
+                ),
+                IconButton(
+                  tooltip: 'Fullscreen',
+                  onPressed: c == null
+                      ? null
+                      : () => Navigator.of(context).push(MaterialPageRoute<void>(
+                            builder: (_) => TeFullscreenPage(controller: c, ops: _plan.ops, durMs: dur),
+                          )),
+                  icon: const Icon(Icons.crop_square_rounded, size: 20, color: Colors.white),
+                ),
+              ],
+            ),
+          ),
+
+          // 4. TIMELINE + COVER / + ADD MEDIA AREA
+          Expanded(
+            flex: 4,
+            child: Container(
+              color: bg,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TeTimeline(
+                      durMs: dur,
+                      posMs: _posMs,
+                      playing: c?.value.isPlaying ?? false,
+                      ops: _plan.ops,
+                      subs: _subs,
+                      pieces: _tl.pieces,
+                      selectedId: _selId,
+                      onSeek: _seek,
+                      onSelect: (id) => setState(() => _selId = id),
+                      onResize: (o, s, e, save) => _changeOp(o.copyWith(startMs: s, endMs: e), save),
+                    ),
+                    // Cover + Add media row matching Concat screenshot
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(
+                        children: [
+                          InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: _frames,
+                            child: Container(
+                              width: 56,
+                              height: 52,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF1C1E22),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: Colors.white12),
+                              ),
+                              alignment: Alignment.bottomCenter,
+                              padding: const EdgeInsets.only(bottom: 4),
+                              child: const Text('Cover', style: TextStyle(color: Colors.white70, fontSize: 10.5)),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: _addPiece,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 38,
+                                  height: 38,
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: const Icon(Icons.add_rounded, color: Colors.black, size: 24),
+                                ),
+                                const SizedBox(width: 10),
+                                const Text('Add media', style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w500)),
+                              ],
+                            ),
+                          ),
+                          const Spacer(),
+                          if (issues.isNotEmpty)
+                            const Icon(Icons.warning_amber_rounded, color: DfColors.warn, size: 18),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          // 5. SLIDE-UP CONTEXT DRAWER (Opens when a bottom tab or selected op is active)
+          if (_concatTab != null || sel != null)
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.36),
+              child: Container(
+                decoration: const BoxDecoration(
+                  color: Color(0xFF121417),
+                  border: Border(top: BorderSide(color: Colors.white12)),
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 8, 4),
+                      child: Row(
+                        children: [
+                          InkWell(
+                            onTap: () => setState(() {
+                              _concatTab = null;
+                              _selId = null;
+                            }),
+                            child: const Icon(Icons.close_rounded, color: Colors.white70, size: 20),
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            _concatTab != null
+                                ? _concatTabTitle(_concatTab!)
+                                : (sel?.tool.title ?? 'Edit'),
+                            style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700),
+                          ),
+                          const Spacer(),
+                          InkWell(
+                            onTap: () => setState(() => _concatTab = null),
+                            child: Container(
+                              width: 28,
+                              height: 28,
+                              decoration: const BoxDecoration(color: lime, shape: BoxShape.circle),
+                              child: const Icon(Icons.check_rounded, color: Colors.black, size: 18),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                        child: _buildConcatDrawerBody(remapped),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+          // 6. BOTTOM ACTION BAR (Context-Sensitive Clip Bar when selected, else Scrollable Root Bar)
+          Container(
+            height: 64,
+            decoration: const BoxDecoration(
+              color: barBg,
+              border: Border(top: BorderSide(color: Colors.white10)),
+            ),
+            child: sel != null
+                ? ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    children: [
+                      _concatActionItem('Back', Icons.chevron_left_rounded, () => setState(() {
+                        _selId = null;
+                        _concatTab = null;
+                      })),
+                      _concatActionItem('Split', Icons.content_cut_rounded, () => _quickAdd(TransformTool.smartCut)),
+                      _concatActionItem('Speed', Icons.speed_rounded, () => _quickAdd(TransformTool.speedChange)),
+                      _concatActionItem('Delete', Icons.delete_outline_rounded, () => _setPlan(_plan.removeOp(sel.id))),
+                      _concatActionItem('Duplicate', Icons.copy_rounded, () {
+                        final dup = sel.copyWith(id: DateTime.now().microsecondsSinceEpoch.toString());
+                        _setPlan(_plan.copyWith(ops: [..._plan.ops, dup]));
+                      }),
+                      _concatNavItem('effects', 'Effects', Icons.auto_awesome_outlined),
+                      _concatNavItem('filters', 'Filters', Icons.filter_vintage_outlined),
+                      _concatNavItem('adjust', 'Adjust', Icons.tune_rounded),
+                      _concatNavItem('opacity', 'Opacity', Icons.opacity_rounded),
+                      _concatActionItem('Flip', Icons.flip_rounded, () => _quickAdd(TransformTool.mirrorFlip)),
+                      _concatNavItem('animation', 'Animation', Icons.animation_rounded),
+                      _concatActionItem('Crop', Icons.crop_rounded, () => _quickAdd(TransformTool.cropReframe)),
+                      _concatNavItem('mask', 'Mask', Icons.masks_outlined),
+                      _concatActionItem('Freeze', Icons.pause_circle_outline_rounded, () => _quickAdd(TransformTool.freezeFrame)),
+                      _concatNavItem('transitions', 'Transition', Icons.compare_arrows_rounded),
+                    ],
+                  )
+                : ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    children: [
+                      _concatNavItem('edit', 'Edit', Icons.content_cut_rounded),
+                      _concatNavItem('audio', 'Audio', Icons.music_note_rounded),
+                      _concatNavItem('text', 'Text', Icons.title_rounded),
+                      _concatNavItem('stickers', 'Stickers', Icons.sticky_note_2_outlined),
+                      _concatNavItem('overlay', 'Overlay', Icons.photo_library_outlined),
+                      _concatNavItem('effects', 'Effects', Icons.auto_awesome_outlined),
+                      _concatNavItem('filters', 'Filters', Icons.filter_vintage_outlined),
+                      _concatNavItem('captions', 'Captions', Icons.closed_caption_outlined),
+                      _concatNavItem('transitions', 'Transitions', Icons.compare_arrows_rounded),
+                      _concatNavItem('aspect', 'Aspect', Icons.aspect_ratio_rounded),
+                      _concatNavItem('background', 'Background', Icons.palette_outlined),
+                      _concatNavItem('adjust', 'Adjust', Icons.tune_rounded),
+                      _concatActionItem('Media', Icons.add_photo_alternate_outlined, _addPiece),
+                    ],
+                  ),
+          ),
+        ],
+      ),
     );
+  }
+
+  String _concatTabTitle(String tab) => switch (tab) {
+        'edit' => 'Edit',
+        'audio' => 'Audio',
+        'text' => 'Text & Subtitles',
+        'stickers' => 'Stickers & Shapes',
+        'overlay' => 'Overlay',
+        'effects' => 'Effects',
+        'filters' => 'Filters',
+        'captions' => 'Auto Captions',
+        'transitions' => 'Transitions',
+        'aspect' => 'Aspect Ratio',
+        'background' => 'Background',
+        'adjust' => 'Adjust',
+        'opacity' => 'Opacity',
+        'animation' => 'Animation',
+        'mask' => 'Mask',
+        _ => 'Editor',
+      };
+
+  Widget _concatActionItem(String label, IconData icon, VoidCallback onTap) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: Colors.white70, size: 22),
+            const SizedBox(height: 3),
+            Text(label, style: const TextStyle(color: Colors.white70, fontSize: 10.5, fontWeight: FontWeight.w500)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _concatNavItem(String id, String label, IconData icon) {
+    final active = _concatTab == id;
+    final col = active ? const Color(0xFFA3E635) : Colors.white70;
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: () => setState(() => _concatTab = _concatTab == id ? null : id),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: col, size: 22),
+            const SizedBox(height: 3),
+            Text(label, style: TextStyle(color: col, fontSize: 10.5, fontWeight: active ? FontWeight.w700 : FontWeight.w500)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildConcatPreviewCanvas(VideoPlayerController? c, int dur) {
+    if (_previewError != null) {
+      return Text(_previewError!, style: const TextStyle(color: DfColors.warn, fontSize: 13));
+    }
+    if (c == null) {
+      return const Center(child: CircularProgressIndicator(color: Color(0xFFA3E635)));
+    }
+    final ops = _plan.ops;
+    final crop = previewCrop(ops, _posMs);
+    final look = previewLook(ops, _posMs);
+    final blur = previewBlur(ops, _posMs);
+    final flip = previewFlip(ops, _posMs);
+    final motions = previewMotions(ops, _posMs);
+    final badges = previewBadges(ops, _posMs);
+    final cutting = opsAt(ops, _posMs).any((o) => o.tool == TransformTool.smartCut);
+    final sel = _selected;
+    final cropEdit = (sel != null && sel.tool == TransformTool.cropReframe && opsAt([sel], _posMs).isNotEmpty) ? sel : null;
+    final motionEdit = (sel != null && sel.tool == TransformTool.motionGraphics && opsAt([sel], _posMs).isNotEmpty) ? sel : null;
+    final sub = _currentSubtitle;
+
+    Widget video = VideoPlayer(c);
+    final activeConcatId = sel?.params['concatId'] as String?;
+    final activeConcatKind = (sel?.params['concatKind'] as String?) ?? 'effect';
+    final activeConcatPct = ((sel?.params['intensity'] as num?) ?? 50).toDouble();
+    final fxState = (sel != null && activeConcatId != null && opsAt([sel], _posMs).isNotEmpty)
+        ? ConcatEffectEngine.evaluate(
+            effectId: activeConcatId,
+            kind: activeConcatKind,
+            intensityPct: activeConcatPct,
+            posMs: _posMs,
+          )
+        : null;
+    if (fxState != null) {
+      if (fxState.colorMatrix != null) {
+        video = ColorFiltered(colorFilter: ColorFilter.matrix(fxState.colorMatrix!), child: video);
+      }
+      if (fxState.blurSigma > 0.1) {
+        video = ImageFiltered(
+          imageFilter: ui.ImageFilter.blur(sigmaX: fxState.blurSigma, sigmaY: fxState.blurSigma),
+          child: video,
+        );
+      }
+      if (fxState.flipH || fxState.flipV) {
+        video = Transform.scale(scaleX: fxState.flipH ? -1.0 : 1.0, scaleY: fxState.flipV ? -1.0 : 1.0, child: video);
+      }
+      if (fxState.zoom != 1.0 || fxState.panX != 0.0 || fxState.panY != 0.0 || fxState.rotationDeg != 0.0) {
+        video = FractionalTranslation(
+          translation: Offset(fxState.panX, fxState.panY),
+          child: Transform.rotate(
+            angle: fxState.rotationDeg * math.pi / 180.0,
+            child: Transform.scale(scale: fxState.zoom, child: video),
+          ),
+        );
+      }
+      if (fxState.tintColor != null && fxState.tintAlpha > 0.005) {
+        video = Stack(
+          fit: StackFit.expand,
+          children: [
+            video,
+            IgnorePointer(child: ColoredBox(color: fxState.tintColor!.withValues(alpha: fxState.tintAlpha))),
+          ],
+        );
+      }
+    }
+    if (look != null) video = ColorFiltered(colorFilter: ColorFilter.matrix(lookMatrix(look)), child: video);
+    if (crop != null) {
+      video = FractionalTranslation(
+        translation: Offset((0.5 - crop.cx) * crop.zoom, (0.5 - crop.cy) * crop.zoom),
+        child: Transform.scale(scale: crop.zoom, child: video),
+      );
+    }
+    if (blur != null) video = ImageFiltered(imageFilter: ui.ImageFilter.blur(sigmaX: blur * 0.4, sigmaY: blur * 0.4), child: video);
+    if (flip != null) video = Transform.scale(scaleX: flip.h ? -1.0 : 1.0, scaleY: flip.v ? -1.0 : 1.0, child: video);
+
+    return AspectRatio(
+      aspectRatio: c.value.aspectRatio == 0 ? 16 / 9 : c.value.aspectRatio,
+      child: LayoutBuilder(builder: (ctx, bc) {
+        final w = bc.maxWidth;
+        final h = bc.maxHeight;
+        return ClipRect(
+          child: Stack(fit: StackFit.expand, children: [
+            const ColoredBox(color: Colors.black),
+            video,
+            if (cropEdit != null)
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onScaleStart: (d) {
+                    _cropStart = previewCrop([cropEdit], _posMs) ?? CropFrame(1.5, 0.5, 0.5);
+                    _cropFocal0 = d.focalPoint;
+                  },
+                  onScaleUpdate: (d) {
+                    final st = _cropStart;
+                    if (st == null) return;
+                    final z = (st.zoom * d.scale).clamp(1.0, 3.0).toDouble();
+                    final mv = d.focalPoint - _cropFocal0;
+                    final f = CropFrame(z, st.cx - mv.dx / (w * z), st.cy - mv.dy / (h * z)).fitted;
+                    double r(double v) => double.parse(v.toStringAsFixed(3));
+                    _changeOp(cropEdit.copyWith(params: {...cropEdit.params, 'zoom': r(f.zoom), 'cx': r(f.cx), 'cy': r(f.cy)}), false);
+                  },
+                  onScaleEnd: (_) {
+                    _cropStart = null;
+                    final cur = _selected;
+                    if (cur != null) _changeOp(cur, true);
+                  },
+                ),
+              ),
+            if (cutting) const ColoredBox(color: Color(0x99000000)),
+            for (final m in motions) _motionOverlay(m, w, h),
+            if (motionEdit != null)
+              Positioned.fill(
+                child: TePreviewOverlay(
+                  transform: OverlayTransform(
+                    x: (motionEdit.params['x'] is num ? (motionEdit.params['x'] as num).toDouble() : 0.5).clamp(0.05, 0.95),
+                    y: (motionEdit.params['y'] is num ? (motionEdit.params['y'] as num).toDouble() : 0.5).clamp(0.05, 0.95),
+                    scale: ((motionEdit.params['size'] is num ? (motionEdit.params['size'] as num).toDouble() : 0.08) / 0.08).clamp(0.25, 4.0),
+                    rotationDeg: motionEdit.params['angle'] is num ? (motionEdit.params['angle'] as num).toDouble() : 0.0,
+                  ),
+                  label: motionEdit.params['text'] is String && (motionEdit.params['text'] as String).isNotEmpty
+                      ? motionEdit.params['text'] as String
+                      : (motionEdit.params['kind'] is String ? motionEdit.params['kind'] as String : 'Overlay'),
+                  onChanged: (next, save) {
+                    double r3(double v) => double.parse(v.toStringAsFixed(3));
+                    final newSize = r3((0.08 * next.scale).clamp(0.02, 0.45));
+                    _changeOp(
+                      motionEdit.copyWith(params: {
+                        ...motionEdit.params,
+                        'x': r3(next.x),
+                        'y': r3(next.y),
+                        'size': newSize,
+                        'angle': r3(next.rotationDeg),
+                      }),
+                      save,
+                    );
+                  },
+                ),
+              ),
+            if (sub != null && _tl.burnSubtitles)
+              Align(
+                alignment: _tl.style.top ? Alignment.topCenter : Alignment.bottomCenter,
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(10, _tl.style.top ? 24 : 4, 10, 8),
+                  child: Text(
+                    sub,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white, fontSize: 14, shadows: [Shadow(blurRadius: 4, color: Colors.black)]),
+                  ),
+                ),
+              ),
+            if (badges.isNotEmpty)
+              Positioned(
+                top: 6,
+                left: 6,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  for (final b in badges)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 3),
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(8)),
+                      child: Text(b, style: const TextStyle(fontSize: 11, color: Color(0xFFA3E635))),
+                    ),
+                ]),
+              ),
+          ]),
+        );
+      }),
+    );
+  }
+
+  Widget _concatChipBtn(String label, IconData icon, VoidCallback onTap) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1C1E22),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.white10),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 17, color: Colors.white),
+            const SizedBox(width: 6),
+            Text(label, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildConcatDrawerBody(List<SrtEntry> remapped) {
+    final sel = _selected;
+    final mg = TransformTool.motionGraphics;
+
+    if (_concatTab == 'effects' || _concatTab == 'filters' || _concatTab == 'transitions') {
+      final initTab = _concatTab == 'filters'
+          ? 'Filters'
+          : (_concatTab == 'transitions' ? 'Transitions' : 'Effects');
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TeConcatEffectsBar(
+            selectedOp: sel,
+            initialTab: initTab,
+            onApplyPreset: (presetId, patch) {
+              if (sel != null) {
+                _changeOp(sel.copyWith(params: {...sel.params, ...patch, 'preset': presetId}), true);
+              } else {
+                _quickAdd(mg, kind: 'tint', extra: {...patch, 'preset': presetId});
+              }
+            },
+            onIntensityChanged: (op, pct, save) {
+              final factor = (pct.abs() / 100.0).clamp(0.0, 1.0);
+              final updated = {...op.params, 'intensity': pct.round()};
+              if (updated.containsKey('strength')) {
+                updated['strength'] = double.parse((5.0 + factor * 50.0).clamp(5.0, 60.0).toStringAsFixed(1));
+              }
+              if (updated.containsKey('size')) {
+                updated['size'] = double.parse((0.04 + factor * 0.45).clamp(0.03, 0.95).toStringAsFixed(3));
+              }
+              _changeOp(op.copyWith(params: updated), save);
+            },
+          ),
+        ],
+      );
+    }
+
+    if (_concatTab == 'captions') {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            _concatChipBtn('Open Subtitle Studio', Icons.closed_caption_rounded, () {
+              Navigator.of(context)
+                  .push(MaterialPageRoute<void>(builder: (_) => SubtitleStudioScreen(project: widget.project)))
+                  .then((_) => _load());
+            }),
+            _concatChipBtn('Sub Offset', Icons.schedule_rounded, _subOffset),
+          ]),
+          SwitchListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Burn Captions into Video', style: TextStyle(color: Colors.white, fontSize: 13)),
+            subtitle: Text('${remapped.length} caption lines', style: const TextStyle(color: Colors.white54, fontSize: 11.5)),
+            value: _tl.burnSubtitles,
+            onChanged: (v) => _set(_tl.copyWith(burnSubtitles: v)),
+          ),
+        ],
+      );
+    }
+
+    if (_concatTab == 'aspect') {
+      const ratios = ['9:16', '16:9', '1:1', '4:5', '3:4'];
+      return Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final r in ratios)
+            ChoiceChip(
+              label: Text(r),
+              selected: _canvasAspect == r,
+              onSelected: (_) => setState(() => _canvasAspect = r),
+            ),
+        ],
+      );
+    }
+
+    if (_concatTab == 'background') {
+      const bgSwatches = [0xFF000000, 0xFF090B10, 0xFF181C28, 0xFFFFFFFF, 0xFF1E3A8A, 0xFF7C2D12, 0xFF14532D, 0xFF581C87];
+      return Wrap(
+        spacing: 10,
+        runSpacing: 10,
+        children: [
+          for (final c in bgSwatches)
+            GestureDetector(
+              onTap: () => setState(() => _canvasBgColor = c),
+              child: Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: Color(c),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: _canvasBgColor == c ? DfColors.lime : Colors.white24,
+                    width: _canvasBgColor == c ? 2.4 : 1,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+    }
+
+    if (_concatTab == 'opacity') {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Text('Opacity', style: TextStyle(color: Colors.white70, fontSize: 13)),
+              const Spacer(),
+              Text('${(_clipOpacity * 100).round()}%', style: const TextStyle(color: DfColors.lime, fontWeight: FontWeight.w700)),
+            ],
+          ),
+          Slider(
+            value: _clipOpacity,
+            min: 0.0,
+            max: 1.0,
+            onChanged: (v) => setState(() => _clipOpacity = v),
+            onChangeEnd: (v) {
+              if (sel != null) {
+                _changeOp(sel.copyWith(params: {...sel.params, 'opacity': double.parse(v.toStringAsFixed(2))}), true);
+              }
+            },
+          ),
+        ],
+      );
+    }
+
+    if (_concatTab == 'animation') {
+      const anims = ['None', 'Drop', 'Rise', 'Spin', 'Flip', 'Swing', 'Squash'];
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              for (final t in const ['In', 'Out', 'Loop'])
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(t),
+                    selected: _animTab == t,
+                    onSelected: (_) => setState(() => _animTab = t),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final a in anims)
+                ChoiceChip(
+                  label: Text(a),
+                  selected: _animPreset == a,
+                  onSelected: (_) {
+                    setState(() => _animPreset = a);
+                    if (sel != null) {
+                      _changeOp(sel.copyWith(params: {...sel.params, 'animTab': _animTab, 'anim': a}), true);
+                    }
+                  },
+                ),
+            ],
+          ),
+        ],
+      );
+    }
+
+    if (_concatTab == 'mask') {
+      const masks = ['None', 'Line', 'Band', 'Circle', 'Box', 'Heart', 'Star'];
+      return Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final m in masks)
+            ChoiceChip(
+              label: Text(m),
+              selected: _maskShape == m,
+              onSelected: (_) {
+                setState(() => _maskShape = m);
+                if (sel != null) {
+                  _changeOp(sel.copyWith(params: {...sel.params, 'mask': m}), true);
+                }
+              },
+            ),
+        ],
+      );
+    }
+
+    if (_concatTab == 'adjust') {
+      return Wrap(spacing: 8, runSpacing: 8, children: [
+        _concatChipBtn('Color Grade', Icons.brightness_6_rounded, () => _quickAdd(TransformTool.colorGrade)),
+        _concatChipBtn('Blur', Icons.blur_on_rounded, () => _quickAdd(TransformTool.blur)),
+        _concatChipBtn('Vignette', Icons.vignette_rounded, () => _quickAdd(mg, kind: 'vignette')),
+        _concatChipBtn('Tint', Icons.invert_colors_rounded, () => _quickAdd(mg, kind: 'tint')),
+      ]);
+    }
+
+    if (false) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TeConcatEffectsBar(
+            selectedOp: sel,
+            onApplyPreset: (presetId, patch) {
+              if (sel != null) {
+                _changeOp(sel.copyWith(params: {...sel.params, ...patch, 'preset': presetId}), true);
+              } else {
+                _quickAdd(mg, kind: 'tint', extra: {...patch, 'preset': presetId});
+              }
+            },
+            onIntensityChanged: (op, pct, save) {
+              final factor = (pct.abs() / 100.0).clamp(0.0, 1.0);
+              final updated = {...op.params, 'intensity': pct.round()};
+              if (updated.containsKey('strength')) {
+                updated['strength'] = double.parse((5.0 + factor * 50.0).clamp(5.0, 60.0).toStringAsFixed(1));
+              }
+              if (updated.containsKey('size')) {
+                updated['size'] = double.parse((0.04 + factor * 0.45).clamp(0.03, 0.95).toStringAsFixed(3));
+              }
+              _changeOp(op.copyWith(params: updated), save);
+            },
+          ),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            _concatChipBtn('Filter', Icons.brightness_6, () => _quickAdd(TransformTool.colorGrade)),
+            _concatChipBtn('Blur', Icons.blur_on, () => _quickAdd(TransformTool.blur)),
+            _concatChipBtn('Fade in', Icons.vertical_align_bottom, () => _quickAdd(mg, kind: 'fadein')),
+            _concatChipBtn('Fade out', Icons.vertical_align_top, () => _quickAdd(mg, kind: 'fadeout')),
+            _concatChipBtn('Flash', Icons.flash_on, () => _quickAdd(mg, kind: 'flash')),
+            _concatChipBtn('Vignette', Icons.vignette, () => _quickAdd(mg, kind: 'vignette')),
+            _concatChipBtn('Bars', Icons.movie_outlined, () => _quickAdd(mg, kind: 'bars')),
+          ]),
+        ],
+      );
+    }
+
+    if (_concatTab == 'edit') {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            _concatChipBtn('Zoom', Icons.zoom_in, () => _quickAdd(TransformTool.cropReframe)),
+            _concatChipBtn('Speed', Icons.speed, () => _quickAdd(TransformTool.speedChange)),
+            _concatChipBtn('Flip', Icons.flip, () => _quickAdd(TransformTool.mirrorFlip)),
+            _concatChipBtn('Freeze', Icons.pause_circle_outline, () => _quickAdd(TransformTool.freezeFrame)),
+            _concatChipBtn('Cut', Icons.content_cut, () => _quickAdd(TransformTool.smartCut)),
+            _concatChipBtn('Video Index', Icons.video_library_outlined, _fromIndex),
+            _concatChipBtn('+ Piece', Icons.add_box_outlined, _addPiece),
+          ]),
+          if (_tl.pieces.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            for (var i = 0; i < _tl.pieces.length; i++) _pieceRow(i),
+          ],
+          if (_plan.ops.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            TeOpsSection(
+              project: widget.project,
+              plan: _plan,
+              posMs: _posMs,
+              onPlan: _setPlan,
+              onSeek: _seek,
+              onSelect: (id) => setState(() => _selId = id),
+              selectedId: _selId,
+            ),
+          ],
+        ],
+      );
+    }
+
+    if (_concatTab == 'audio') {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            _concatChipBtn('Stage 3 Voice', Icons.record_voice_over_rounded, _voicesFromStage3),
+            _concatChipBtn('Music', Icons.music_note_rounded, _pickMusic),
+            _concatChipBtn('Sound FX', Icons.audiotrack_rounded, () => _addViaDialog(TransformTool.soundDesign)),
+            if (_tl.pieces.isNotEmpty && _tl.voices.isNotEmpty)
+              _concatChipBtn('Fit to Voice', Icons.sync_rounded, _fitToVoices),
+          ]),
+          const SizedBox(height: 8),
+          _slider('Original', _tl.originalVolume, (v) => _set(_tl.copyWith(originalVolume: v))),
+          if (_tl.music != null) ...[
+            Text('${_tl.music!.name} · ${_t(_tl.music!.durationMs)}', style: const TextStyle(fontSize: 12, color: Colors.white70)),
+            _slider('Music', _tl.music!.volume, (v) => _set(_tl.copyWith(music: _tl.music!.copyWith(volume: v)))),
+          ],
+          for (var i = 0; i < _tl.voices.length; i++) _voiceRow(i),
+        ],
+      );
+    }
+
+    if (_concatTab == 'text') {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            _concatChipBtn('+ Text', Icons.title_rounded, () => _quickAdd(mg, kind: 'label')),
+            _concatChipBtn('Subtitle Studio', Icons.closed_caption_rounded, () {
+              Navigator.of(context)
+                  .push(MaterialPageRoute<void>(builder: (_) => SubtitleStudioScreen(project: widget.project)))
+                  .then((_) => _load());
+            }),
+            _concatChipBtn('Sub Offset', Icons.schedule_rounded, _subOffset),
+            _concatChipBtn('+ Corner', Icons.subtitles_outlined, () => _editCorner(null)),
+          ]),
+          SwitchListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Burn Subtitles', style: TextStyle(color: Colors.white, fontSize: 13)),
+            subtitle: Text('${remapped.length} lines', style: const TextStyle(color: Colors.white54, fontSize: 11.5)),
+            value: _tl.burnSubtitles,
+            onChanged: (v) => _set(_tl.copyWith(burnSubtitles: v)),
+          ),
+        ],
+      );
+    }
+
+    if (_concatTab == 'stickers') {
+      return Wrap(spacing: 8, runSpacing: 8, children: [
+        _concatChipBtn('Emoji Sticker', Icons.emoji_emotions_outlined, _stickers),
+        _concatChipBtn('Frames', Icons.filter_frames, _frames),
+        _concatChipBtn('Arrow', Icons.arrow_forward, () => _quickAdd(mg, kind: 'arrow')),
+        _concatChipBtn('Box', Icons.crop_square, () => _quickAdd(mg, kind: 'box')),
+        _concatChipBtn('Circle', Icons.circle_outlined, () => _quickAdd(mg, kind: 'circle')),
+        _concatChipBtn('Spot', Icons.highlight_alt, () => _quickAdd(mg, kind: 'spot')),
+      ]);
+    }
+
+    if (_concatTab == 'overlay') {
+      return Wrap(spacing: 8, runSpacing: 8, children: [
+        _concatChipBtn('Picture (PiP)', Icons.image_outlined, () => _addViaDialog(TransformTool.pictureInPicture)),
+        _concatChipBtn('Logo', Icons.branding_watermark_outlined, _pickLogo),
+        _concatChipBtn('Censor Blur', Icons.visibility_off, () => _quickAdd(mg, kind: 'blurbox')),
+        _concatChipBtn('Tint', Icons.invert_colors, () => _quickAdd(mg, kind: 'tint')),
+        _concatChipBtn('Shade', Icons.gradient, () => _quickAdd(mg, kind: 'shade')),
+      ]);
+    }
+
+    // Default when an effect is selected directly on the timeline
+    if (sel != null) {
+      return TeInlineEditor(
+        key: ValueKey(sel.id),
+        op: sel,
+        posMs: _posMs,
+        onChange: _changeOp,
+        onStatus: (st) => _setPlan(_plan.setOpStatus(sel.id, st)),
+        onDelete: () => _setPlan(_plan.removeOp(sel.id)),
+        onClose: () => setState(() => _selId = null),
+        onDetails: () => _selectedDetails(sel),
+      );
+    }
+    return const SizedBox.shrink();
   }
 
   Widget _stageBox(Widget stage) => widget.pinned
@@ -1168,6 +2122,53 @@ class _EditorPanelState extends State<EditorPanel> {
     final pos = _posMs < 0 ? 0 : (dur > 0 && _posMs > dur ? dur : _posMs);
 
     Widget video = VideoPlayer(c);
+    final activeConcatId = sel?.params['concatId'] as String?;
+    final activeConcatKind = (sel?.params['concatKind'] as String?) ?? 'effect';
+    final activeConcatPct = ((sel?.params['intensity'] as num?) ?? 50).toDouble();
+    final fxState = (sel != null && activeConcatId != null && opsAt([sel], _posMs).isNotEmpty)
+        ? ConcatEffectEngine.evaluate(
+            effectId: activeConcatId,
+            kind: activeConcatKind,
+            intensityPct: activeConcatPct,
+            posMs: _posMs,
+          )
+        : null;
+    if (fxState != null) {
+      if (fxState.colorMatrix != null) {
+        video = ColorFiltered(colorFilter: ColorFilter.matrix(fxState.colorMatrix!), child: video);
+      }
+      if (fxState.blurSigma > 0.1) {
+        video = ImageFiltered(
+          imageFilter: ui.ImageFilter.blur(sigmaX: fxState.blurSigma, sigmaY: fxState.blurSigma),
+          child: video,
+        );
+      }
+      if (fxState.flipH || fxState.flipV) {
+        video = Transform.scale(
+          scaleX: fxState.flipH ? -1.0 : 1.0,
+          scaleY: fxState.flipV ? -1.0 : 1.0,
+          child: video,
+        );
+      }
+      if (fxState.zoom != 1.0 || fxState.panX != 0.0 || fxState.panY != 0.0 || fxState.rotationDeg != 0.0) {
+        video = FractionalTranslation(
+          translation: Offset(fxState.panX, fxState.panY),
+          child: Transform.rotate(
+            angle: fxState.rotationDeg * math.pi / 180.0,
+            child: Transform.scale(scale: fxState.zoom, child: video),
+          ),
+        );
+      }
+      if (fxState.tintColor != null && fxState.tintAlpha > 0.005) {
+        video = Stack(
+          fit: StackFit.expand,
+          children: [
+            video,
+            IgnorePointer(child: ColoredBox(color: fxState.tintColor!.withValues(alpha: fxState.tintAlpha))),
+          ],
+        );
+      }
+    }
     if (look != null) video = ColorFiltered(colorFilter: ColorFilter.matrix(lookMatrix(look)), child: video);
     if (crop != null) {
       video = FractionalTranslation(

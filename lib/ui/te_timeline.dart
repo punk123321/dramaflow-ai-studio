@@ -391,10 +391,9 @@ class _TeTimelineState extends State<TeTimeline> {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        gradient: DfGradients.glass,
-        color: DfColors.surface.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: DfColors.glassEdge),
+        color: const Color(0xFF0E1012),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white10),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Padding(
@@ -569,13 +568,33 @@ class _TeTimelineState extends State<TeTimeline> {
                           ),
                         ),
                       ),
-                    // Playhead.
+                    // Playhead (Concat lime-green needle with top circle).
                     Positioned(
-                      left: widget.posMs / 1000 * _pps - 1,
+                      left: widget.posMs / 1000 * _pps - 6,
                       top: 0,
                       bottom: 0,
-                      width: 2,
-                      child: const IgnorePointer(child: ColoredBox(color: Colors.white)),
+                      width: 12,
+                      child: IgnorePointer(
+                        child: Column(
+                          children: [
+                            Container(
+                              width: 10,
+                              height: 10,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF0B0C0E),
+                                shape: BoxShape.circle,
+                                border: Border.all(color: const Color(0xFFA3E635), width: 2.2),
+                              ),
+                            ),
+                            Expanded(
+                              child: Container(
+                                width: 2,
+                                color: const Color(0xFFA3E635),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ]),
                 ),

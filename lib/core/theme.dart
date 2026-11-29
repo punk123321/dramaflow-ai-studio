@@ -18,6 +18,8 @@ class DfColors {
   // "Aurora glass": the violet of the brand with a cyan and a pink glow.
   static const cyan = Color(0xFF22D3EE);
   static const pink = Color(0xFFFF4FA3);
+  // The lime of the editor's effects bar and preview handles (v10).
+  static const lime = Color(0xFFA3E635);
   static const gold = Color(0xFFFFC857);
   static const glassFill = Color(0x12FFFFFF);
   static const glassEdge = Color(0x24FFFFFF);
