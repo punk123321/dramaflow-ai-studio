@@ -16,15 +16,13 @@ import '../platform/audio_channel.dart';
 import '../platform/background_work.dart';
 import '../platform/gemini_open.dart';
 import '../platform/gemini_tts_client.dart';
-import '../platform/handoff_channel.dart';
 import '../platform/render_channel.dart';
 import '../platform/studio_client.dart';
 import 'widgets.dart';
 
-/// Children's song video studio, laid out like the user's own KidsTube page: five tabs
-/// Setup · Scenes · Assets · Render · Saved. It writes the prompts for the AI tools (the song, the pictures, the scene
-/// clips, the upload text), keeps the plan, and joins the finished song and pictures into one video on the Colab backend
-/// with karaoke lyrics. The app does not make the song or the pictures itself; those come from the AI tools the person uses.
+/// Children's song video: writes the prompts for every AI tool (lyrics, song, character picture, scene pictures, scene
+/// video clips, upload text), then joins the finished song and pictures into one video on the Colab backend, with
+/// karaoke lyrics. The app does not make the song or the pictures itself; those come from the AI tools the person uses.
 class NurseryScreen extends StatefulWidget {
   const NurseryScreen({super.key});
 
@@ -35,18 +33,13 @@ class NurseryScreen extends StatefulWidget {
 class _NurseryScreenState extends State<NurseryScreen> {
   static const _pid = -1;
   static const _kind = 'nursery';
-  static const _savedKind = 'nursery_saved';
   static const _maxMedia = 24 * 1024 * 1024;
   final _docs = HandoffRepo();
   final _topic = TextEditingController();
   final _heroC = TextEditingController();
   final _lyrics = TextEditingController();
-  final _twist = TextEditingController();
-  final _paste = TextEditingController();
   NurseryDraft _d = const NurseryDraft();
-  List<NurserySaved> _saved = const [];
   bool _loaded = false;
-  bool _colab = false;
   Timer? _saveT;
   GeminiTtsSettings _ai = const GeminiTtsSettings();
   String? _msg;
@@ -61,16 +54,9 @@ class _NurseryScreenState extends State<NurseryScreen> {
   StudioClient? _client;
   String? _out; // finished video in the backend library
   bool _saving = false;
-  String _mode = 'lyrics'; // karaoke sync: lyrics (proportional) | whisper
-  int _tab = 0; // 0 setup, 1 scenes, 2 assets, 3 render, 4 saved
-  int _presetIdx = -1;
+  String _mode = 'lyrics';
+  int _tab = 0; // 0 setup, 1 scenes, 2 export
   final Map<int, String> _localPics = {}; // scene number -> a picture picked from the phone this session (for the preview only)
-
-  // the live beat simulator
-  Timer? _beat;
-  bool _beating = false;
-  String _now = '';
-  String _next = '';
 
   @override
   void initState() {
@@ -81,33 +67,27 @@ class _NurseryScreenState extends State<NurseryScreen> {
   @override
   void dispose() {
     _saveT?.cancel();
-    _beat?.cancel();
     _flush();
     _topic.dispose();
     _heroC.dispose();
     _lyrics.dispose();
-    _twist.dispose();
-    _paste.dispose();
     super.dispose();
   }
 
   Future<void> _load() async {
     try {
       _d = NurseryDraft.decode(await _docs.getDoc(_pid, _kind));
-      _saved = decodeSaved(await _docs.getDoc(_pid, _savedKind));
       _ai = await AiSettingsRepo().load();
-      _colab = (await RecapBackendRepo().load()).ready;
     } catch (_) {}
     _topic.text = _d.topic;
     _heroC.text = _d.heroCustom;
     _lyrics.text = _d.lyrics;
-    _twist.text = _d.twist;
     if (mounted) setState(() => _loaded = true);
   }
 
   void _flush() {
     if (!_loaded) return;
-    _d = _d.copyWith(topic: _topic.text, heroCustom: _heroC.text, lyrics: _lyrics.text, twist: _twist.text);
+    _d = _d.copyWith(topic: _topic.text, heroCustom: _heroC.text, lyrics: _lyrics.text);
     _docs.setDoc(_pid, _kind, _d.encode()).catchError((_) {});
   }
 
@@ -126,12 +106,8 @@ class _NurseryScreenState extends State<NurseryScreen> {
     });
   }
 
-  void _goTab(int i) {
-    if (_tab == 1 && i != 1) _stopBeat();
-    setState(() => _tab = i);
-  }
-
   // ---- what the prompts are made from ----
+  NurseryTheme get _theme => NurseryTheme.values[_d.theme];
   NurseryLang get _lang => NurseryLang.values[_d.lang];
   NurseryStyle get _style => NurseryStyle.values[_d.style];
   String get _tempo => nurseryTempos[_d.tempo];
@@ -139,28 +115,11 @@ class _NurseryScreenState extends State<NurseryScreen> {
   String _castDesc(int i) => i >= 0 && i < nurseryCharacters.length ? nurseryCharacters[i].desc : '';
   String get _hero => _d.hero >= 0 ? _castDesc(_d.hero) : _heroC.text.trim();
   String get _cast => castText(_hero, _castDesc(_d.friend1), _castDesc(_d.friend2));
-  String get _castNames => [
-        if (_hero.isNotEmpty) NurseryCharacter('', _hero).shortName,
-        if (_d.friend1 >= 0) NurseryCharacter('', _castDesc(_d.friend1)).shortName,
-        if (_d.friend2 >= 0) NurseryCharacter('', _castDesc(_d.friend2)).shortName,
-      ].join(', ');
+  String get _heroName => _hero.isEmpty ? '' : NurseryCharacter('', _hero).shortName;
   List<NurseryScene> get _lyricScenes => splitScenes(_lyrics.text);
-  NurseryGenre get _genre => NurseryGenre.values[_d.genre];
-  NurseryPromptMode get _promptMode => NurseryPromptMode.values[_d.mode];
+  NurserySeo get _seo => buildSeo(topic: _topic.text, hero: _hero, cast: _cast, style: _style);
 
-  /// The upload text: what an AI gave back (if any), else the app's own ideas.
-  NurserySeo get _seo {
-    final base = buildSeo(topic: _topic.text, hero: _hero, cast: _cast, style: _style);
-    return NurserySeo(
-      titles: _d.seoTitles.isNotEmpty ? _d.seoTitles : base.titles,
-      tags: _d.seoTags.trim().isNotEmpty ? _d.seoTags : base.tags,
-      description: _d.seoDesc.trim().isNotEmpty ? _d.seoDesc : base.description,
-      thumbs: base.thumbs,
-    );
-  }
-
-  /// A new scene plan from the settings and the lyrics (a Verse / Chorus each when the lyrics are there).
-  List<NurseryPackScene> _buildPack() {
+  List<NurseryPackScene> get _scenes {
     final ls = _lyricScenes;
     return buildPackScenes(
       topic: _topic.text,
@@ -169,7 +128,7 @@ class _NurseryScreenState extends State<NurseryScreen> {
       friend2: _castDesc(_d.friend2),
       count: ls.isEmpty ? _d.scenes : ls.length,
       minCount: ls.isEmpty ? 4 : 1,
-      maxCount: ls.isEmpty ? 12 : 40,
+      maxCount: ls.isEmpty ? 9 : 40,
       style: _style,
       ratio: _d.ratio,
       videoTool: _tool,
@@ -177,39 +136,33 @@ class _NurseryScreenState extends State<NurseryScreen> {
     );
   }
 
-  List<NurseryPackScene> get _scenes => _d.pack;
-
-  String get _masterPrompt => buildMasterPrompt(
-        mode: _promptMode,
-        topic: _topic.text,
-        cast: _promptMode == NurseryPromptMode.songwriter ? _castNames : _cast,
+  NurseryGenre get _genre => NurseryGenre.values[_d.genre];
+  String get _lyricsPrompt => buildLyricsPrompt(
+        theme: _theme,
+        custom: _topic.text,
         lang: _lang,
+        verses: (_d.scenes / 2).round().clamp(1, 4).toInt(),
+        character: _heroName,
         genre: _genre,
         tempo: _tempo,
-        style: _style,
-        scenes: _d.scenes,
-        ratio: _d.ratio,
-        twist: _twist.text,
+        withStyle: true,
       );
-
   // The style text the text AI wrote for the song AI, or the one the app builds.
   String get _musicPrompt => _d.songStyle.trim().isNotEmpty ? _d.songStyle.trim() : buildMusicPrompt(lang: _lang, bpm: bpmOf(_tempo), genre: _genre);
   List<NurseryCastSheet> get _castSheets => buildCastSheets(hero: _hero, friend1: _castDesc(_d.friend1), friend2: _castDesc(_d.friend2), style: _style);
 
-  List<(double, double)> get _spans => planSceneTimes(_scenes, songSec: _d.songMs / 1000, weights: renderWeights(_scenes, _lyricScenes));
-
   String _allPrompts() {
-    final sc = _scenes;
     final b = StringBuffer();
-    b.writeln('=== 1. SONG PROMPT (Suno / Udio) ===\n$_musicPrompt\n');
+    b.writeln('=== 1. LYRICS PROMPT (text AI) ===\n$_lyricsPrompt\n');
+    b.writeln('=== 2. SONG PROMPT (Suno / Udio) ===\n$_musicPrompt\n');
     for (final c in _castSheets) {
-      b.writeln('=== 2. CHARACTER SHEET · ${c.role} · ${c.name} (image AI) ===\n${c.prompt}\n');
+      b.writeln('=== 3. CHARACTER SHEET · ${c.role} · ${c.name} (image AI) ===\n${c.prompt}\n');
     }
     b.writeln('=== NEGATIVE PROMPT (for AIs that have the box) ===\n$nurseryNegativePrompt\n');
-    for (final s in sc) {
+    for (final s in _scenes) {
       b.writeln('=== SCENE ${s.number} · IMAGE PROMPT ===\n${s.imagePrompt}\n');
     }
-    for (final s in sc) {
+    for (final s in _scenes) {
       b.writeln('=== SCENE ${s.number} · VIDEO PROMPT (${s.line}) ===\n${s.videoPrompt}\n');
     }
     final seo = _seo;
@@ -225,22 +178,15 @@ class _NurseryScreenState extends State<NurseryScreen> {
     _say('$what ကို Copy လုပ်ပြီး ✓');
   }
 
-  /// Copies [text] and opens [url] (a site that has no way to take a prompt from another app).
-  Future<void> _copyAndOpen(String text, String what, String url, String site) async {
-    await Clipboard.setData(ClipboardData(text: text));
-    final ok = await HandoffChannel.openUrl(url);
-    _say(ok ? '$what ကို Copy လုပ်ပြီး $site ဖွင့်ထားတယ် — ထဲမှာ paste လုပ်ပါ' : '$what ကို Copy လုပ်ပြီး — $site ကို ကိုယ်တိုင်ဖွင့်ပါ ($url)', error: !ok);
-  }
-
   Future<void> _gemini(String prompt) async => _say(await openInGemini(prompt));
 
-  // ---- the plan, the AI's answer, saved episodes ----
   bool _writing = false;
-  Future<void> _writeWithKey() async {
+  Future<void> _writeLyrics() async {
     setState(() => _writing = true);
     try {
-      final t = await geminiWrite(_ai, _masterPrompt);
-      _applyText(t, fromKey: true);
+      final t = await geminiWrite(_ai, _lyricsPrompt);
+      _applyAnswer(t, quiet: true);
+      _say('Gemini က သီချင်းစာသား ရေးပေးပြီး — ဖတ်ပြီး ကိုယ်တိုင်ပြင်ပါ (AI စာသားမို့ မူရင်းမှန်၊ ရှိပြီးသား သီချင်းနဲ့ ဆင်တူမှု မရှိဘူးလို့ အာမမခံဘူး)');
     } on GeminiTtsException catch (e) {
       _say(e.message, error: true);
     } catch (e) {
@@ -249,53 +195,23 @@ class _NurseryScreenState extends State<NurseryScreen> {
     if (mounted) setState(() => _writing = false);
   }
 
-  /// An AI's answer to the master prompt: a whole-episode JSON (lyrics, scenes, upload text) or a song (the "SUNO STYLE"
-  /// part goes to the song prompt, the lyrics to the Lyrics box). A plain song with no headings is all lyrics.
-  void _applyText(String raw, {bool fromKey = false}) {
-    final ep = parseEpisodeJson(raw);
-    if (ep == null) {
-      final a = splitSongAnswer(raw);
-      _lyrics.text = a.lyrics;
-      _changed(_d.copyWith(songStyle: a.style.isNotEmpty ? a.style : _d.songStyle));
-      final pack = _buildPack();
-      _changed(_d.copyWith(pack: pack));
-      _goTab(1);
-      _saveEpisode(quiet: true);
-      _say('${a.style.isEmpty ? 'Lyrics ထည့်ပြီး' : 'Song style + Lyrics ခွဲထည့်ပြီး'} · Scene ${pack.length} ခု ပြန်ခွဲပြီး ✓${fromKey ? '\nGemini ရေးတာ — ဖတ်ပြီး ကိုယ်တိုင်ပြင်ပါ (AI စာသားမို့ ရှိပြီးသား သီချင်းနဲ့ ဆင်တူမှု မရှိဘူးလို့ အာမမခံဘူး)' : ''}');
-      return;
-    }
-    if (ep.lyrics.isNotEmpty) _lyrics.text = ep.lyrics;
-    var d = _d.copyWith(
-      songStyle: ep.style.isNotEmpty ? ep.style : _d.songStyle,
-      seoTitles: ep.titles.isNotEmpty ? ep.titles : _d.seoTitles,
-      seoTags: ep.tags.isNotEmpty ? ep.tags : _d.seoTags,
-      seoDesc: ep.description.isNotEmpty ? ep.description : _d.seoDesc,
-    );
-    if (ep.scenes.isNotEmpty) d = d.copyWith(pack: ep.scenes, scenes: ep.scenes.length.clamp(4, 12).toInt());
-    _changed(d);
-    if (ep.scenes.isEmpty) _changed(_d.copyWith(pack: _buildPack()));
-    _goTab(1);
-    _saveEpisode(quiet: true);
-    _say('AI episode ထည့်ပြီး ✓ — Scene ${_d.pack.length} ခု၊ Lyrics၊ Song style၊ Upload စာသား (Assets tab) ပါ');
+  /// An AI's answer to the songwriter prompt (or a plain pasted song): the "SUNO STYLE" part goes to the song prompt and
+  /// the lyrics to the Lyrics box. A plain song with no headings is all lyrics.
+  void _applyAnswer(String raw, {bool quiet = false}) {
+    final a = splitSongAnswer(raw);
+    _lyrics.text = a.lyrics;
+    _changed(_d.copyWith(songStyle: a.style.isNotEmpty ? a.style : _d.songStyle));
+    if (!quiet) _say(a.style.isEmpty ? 'Lyrics ထည့်ပြီး ✓' : 'Song style + Lyrics ခွဲထည့်ပြီး ✓ (style ကို ② Song prompt မှာ ကြည့်ပါ)');
   }
 
-  void _applyPaste() {
-    final t = _paste.text.trim();
-    if (t.isEmpty) {
-      _say('Gemini / ChatGPT ရေးပေးတဲ့ စာသားကို အရင် paste လုပ်ပါ', error: true);
-      return;
-    }
-    _applyText(t);
-  }
-
-  Future<void> _pasteClipboard() async {
+  Future<void> _pasteAnswer() async {
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     final t = data?.text?.trim() ?? '';
     if (t.isEmpty) {
       _say('Clipboard ထဲ စာ မရှိဘူး — AI ရဲ့ အဖြေကို အရင် Copy လုပ်ပါ', error: true);
       return;
     }
-    setState(() => _paste.text = t);
+    _applyAnswer(t);
   }
 
   void _randomIdea() {
@@ -317,151 +233,6 @@ class _NurseryScreenState extends State<NurseryScreen> {
       scenes: p.scenes,
       style: p.style.index,
     ));
-  }
-
-  Future<void> _generate() async {
-    final pack = _buildPack();
-    _changed(_d.copyWith(pack: pack));
-    await _saveEpisode(quiet: true);
-    _goTab(1);
-    _say('Production Pack ထုတ်ပြီး ✓ — Scene ${pack.length} ခု (Episode ကိုလည်း Saved ထဲ သိမ်းထားတယ်)');
-  }
-
-  Future<void> _saveEpisode({bool quiet = false}) async {
-    _flush();
-    final id = _d.episodeId != 0 ? _d.episodeId : DateTime.now().millisecondsSinceEpoch;
-    _d = _d.copyWith(episodeId: id);
-    final e = NurserySaved(id: id, title: episodeTitle(_topic.text, _hero), updated: DateTime.now().millisecondsSinceEpoch, draft: _d.encode());
-    _saved = upsertSaved(_saved, e);
-    try {
-      await _docs.setDoc(_pid, _savedKind, encodeSaved(_saved));
-      await _docs.setDoc(_pid, _kind, _d.encode());
-    } catch (_) {}
-    if (mounted) setState(() {});
-    if (!quiet) _say('Episode သိမ်းပြီး ✓');
-  }
-
-  void _openSaved(NurserySaved e) {
-    _stopBeat();
-    final d = NurseryDraft.decode(e.draft).copyWith(episodeId: e.id);
-    _localPics.clear();
-    _topic.text = d.topic;
-    _heroC.text = d.heroCustom;
-    _lyrics.text = d.lyrics;
-    _twist.text = d.twist;
-    _out = null;
-    _changed(d);
-    _goTab(1);
-    _say('Episode ဖွင့်ပြီး ✓ (${e.title})');
-  }
-
-  Future<void> _deleteSaved(NurserySaved e) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('ဒီ episode ကို ဖျက်မလား?'),
-        content: Text(e.title),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('မဖျက်ဘူး')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('ဖျက်မယ်')),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    _saved = [for (final x in _saved) if (x.id != e.id) x];
-    if (_d.episodeId == e.id) _d = _d.copyWith(episodeId: 0);
-    try {
-      await _docs.setDoc(_pid, _savedKind, encodeSaved(_saved));
-    } catch (_) {}
-    if (mounted) setState(() {});
-  }
-
-  Future<void> _remix(NurseryPackScene s) async {
-    final c = TextEditingController();
-    final note = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Scene ${s.number} · Remix'),
-        content: TextField(controller: c, autofocus: true, minLines: 1, maxLines: 3, decoration: const InputDecoration(hintText: 'ကိုယ့်အကြံ (English) — အလွတ်ထားရင် အလိုလို ပြောင်းမယ်')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('မလုပ်တော့ဘူး')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Remix')),
-        ],
-      ),
-    );
-    if (note == null) return;
-    final r = remixScene(s, note: note, round: Random().nextInt(1000));
-    _changed(_d.copyWith(pack: [for (final x in _d.pack) x.number == s.number ? r : x]));
-    _say('Scene ${s.number} ကို Remix လုပ်ပြီး ✓ (Image / Video prompt အသစ်ရပြီ)');
-  }
-
-  // ---- the beat simulator ----
-  void _startBeat() {
-    _stopBeat();
-    final lines = karaokeLines(_lyrics.text);
-    final bpm = bpmOf(_tempo);
-    var beat = 0;
-    var idx = 0;
-    void tick() {
-      HapticFeedback.selectionClick();
-      SystemSound.play(SystemSoundType.click);
-      if (beat % 4 == 0) {
-        final now = lines[idx % lines.length];
-        final next = lines[(idx + 1) % lines.length];
-        idx++;
-        if (mounted) {
-          setState(() {
-            _now = now;
-            _next = next;
-          });
-        }
-      }
-      beat++;
-    }
-
-    tick();
-    _beat = Timer.periodic(Duration(milliseconds: beatMs(bpm)), (_) => tick());
-    setState(() => _beating = true);
-  }
-
-  void _stopBeat() {
-    _beat?.cancel();
-    _beat = null;
-    if (_beating && mounted) setState(() => _beating = false);
-  }
-
-  // ---- exports ----
-  Future<void> _exportText(String name, String text, String mime) async {
-    final f = File('${Directory.systemTemp.path}/${DateTime.now().millisecondsSinceEpoch}_$name');
-    try {
-      await f.writeAsString(text);
-      final ok = await AudioChannel.export(f.path, name, mime);
-      if (ok == true) _say('$name သိမ်းပြီး ✓');
-    } on PlatformException catch (e) {
-      _say('သိမ်းမရဘူး: ${e.message ?? e.code}', error: true);
-    } catch (e) {
-      _say('သိမ်းမရဘူး: $e', error: true);
-    } finally {
-      try {
-        if (f.existsSync()) f.deleteSync();
-      } catch (_) {}
-    }
-  }
-
-  void _exportBible() {
-    if (_scenes.isEmpty) {
-      _say('Scene မရှိသေးဘူး — Setup မှာ Pack အရင်ထုတ်ပါ', error: true);
-      return;
-    }
-    _exportText('Nursery_Production_Bible.txt', buildBible(style: _musicPrompt, lyrics: _lyrics.text, scenes: _scenes, spans: _spans, seo: _seo), 'text/plain');
-  }
-
-  void _exportSrt() {
-    if (_scenes.isEmpty) {
-      _say('Scene မရှိသေးဘူး — Setup မှာ Pack အရင်ထုတ်ပါ', error: true);
-      return;
-    }
-    _exportText('Nursery_Draft_Subtitles.srt', buildDraftSrt(_scenes, _spans), 'application/x-subrip');
   }
 
   // ---- the backend ----
@@ -559,22 +330,18 @@ class _NurseryScreenState extends State<NurseryScreen> {
   Future<void> _karaoke() async {
     if (_d.song.isEmpty) return;
     if (_mode == 'lyrics' && _lyrics.text.trim().isEmpty) {
-      _say('Karaoke စာတန်းအတွက် သီချင်းစာသား (Lyrics) ကို Scenes tab မှာ ထည့်ပါ', error: true);
+      _say('Karaoke စာတန်းအတွက် သီချင်းစာသား (Lyrics) ကို အပေါ်မှာ ထည့်ပါ', error: true);
       return;
     }
-    await _run(
-      'Karaoke စာတန်း ထုတ်နေတယ်',
-      studioKaraokeRequest(file: _d.song, lyrics: _lyrics.text, mode: _mode, ratio: _d.ratio, whisperModel: nurseryWhisperSizes[_d.whisper]),
-      (j) async {
-        final ass = j.files.firstWhere((f) => f.toLowerCase().endsWith('.ass'), orElse: () => '');
-        if (ass.isEmpty) {
-          _say('စာတန်းဖိုင် မထွက်ဘူး', error: true);
-          return;
-        }
-        _changed(_d.copyWith(karaoke: ass));
-        _say('Karaoke စာတန်း ပြီး ($ass)${j.notes.isEmpty ? '' : '\n${j.notes.join('\n')}'}');
-      },
-    );
+    await _run('Karaoke စာတန်း ထုတ်နေတယ်', studioKaraokeRequest(file: _d.song, lyrics: _lyrics.text, mode: _mode, ratio: _d.ratio), (j) async {
+      final ass = j.files.firstWhere((f) => f.toLowerCase().endsWith('.ass'), orElse: () => '');
+      if (ass.isEmpty) {
+        _say('စာတန်းဖိုင် မထွက်ဘူး', error: true);
+        return;
+      }
+      _changed(_d.copyWith(karaoke: ass));
+      _say('Karaoke စာတန်း ပြီး ($ass)${j.notes.isEmpty ? '' : '\n${j.notes.join('\n')}'}');
+    });
   }
 
   Future<void> _pickScene(int n) async {
@@ -624,32 +391,25 @@ class _NurseryScreenState extends State<NurseryScreen> {
 
   Future<void> _make() async {
     final sc = _scenes;
-    if (sc.isEmpty) {
-      _say('Scene မရှိသေးဘူး — Setup မှာ Pack အရင်ထုတ်ပါ', error: true);
-      return;
-    }
     final missing = [for (final s in sc) if (!_d.sceneFiles.containsKey(s.number)) s.number];
     if (_d.song.isEmpty) {
-      _say('သီချင်း အရင်တင်ပါ (Step 1)', error: true);
+      _say('သီချင်း အရင်တင်ပါ', error: true);
       return;
     }
     if (missing.isNotEmpty) {
-      _say('ပုံ / clip မရွေးရသေးတဲ့ scene: ${missing.join(', ')} (Scenes tab မှာ ထည့်ပါ)', error: true);
+      _say('ပုံ / clip မရွေးရသေးတဲ့ scene: ${missing.join(', ')}', error: true);
       return;
     }
+    final ls = _lyricScenes;
+    final weights = ls.length == sc.length ? sceneWeights(ls) : <double>[];
     await _run(
       'သီချင်းဗီဒီယို ထုတ်နေတယ်',
       studioNurseryRequest(
         file: _d.song,
         files: [for (final s in sc) _d.sceneFiles[s.number]!],
         lyricsFile: _d.karaoke,
-        durations: renderWeights(sc, _lyricScenes),
+        durations: weights,
         ratio: _d.ratio,
-        res: nurseryResolutions[_d.res],
-        speed: nurserySpeeds[_d.speed],
-        kenBurns: _d.kenBurns,
-        loudnorm: _d.loudnorm,
-        fades: _d.fades,
       ),
       (j) async {
         if (j.files.isEmpty) {
@@ -695,27 +455,17 @@ class _NurseryScreenState extends State<NurseryScreen> {
 
   static String _dur(int ms) => '${ms ~/ 60000}:${(ms ~/ 1000 % 60).toString().padLeft(2, '0')}';
 
-  static String _stamp(int ms) {
-    final t = DateTime.fromMillisecondsSinceEpoch(ms);
-    String p(int n) => n.toString().padLeft(2, '0');
-    return '${t.year}-${p(t.month)}-${p(t.day)} ${p(t.hour)}:${p(t.minute)}';
-  }
-
   // ---- layout helpers ----
   static const _gap = SizedBox(height: 14);
 
-  /// A titled card with the content as the third argument.
-  Widget _card(String title, IconData icon, List<Widget> children, {String? hint, Widget? trailing, Color? border}) => _cardN(title, icon, children: children, hint: hint, trailing: trailing, border: border);
-
-  /// The same card with every option named (used when a card has a hint, a trailing button or a border colour).
-  Widget _cardN(String title, IconData icon, {required List<Widget> children, String? hint, Widget? trailing, Color? border}) {
+  Widget _card(String title, IconData icon, List<Widget> children, {String? hint, Widget? trailing}) {
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: DfColors.surface.withValues(alpha: 0.78),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: border ?? DfColors.line),
+        border: Border.all(color: DfColors.line),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
@@ -733,8 +483,8 @@ class _NurseryScreenState extends State<NurseryScreen> {
 
   /// A rounded tonal button with an icon (the one button style of this screen).
   Widget _pill(String label, IconData icon, VoidCallback? onTap, {bool strong = false}) {
-    const shape = StadiumBorder();
-    final style = ButtonStyle(shape: const WidgetStatePropertyAll(shape), visualDensity: VisualDensity.compact, minimumSize: const WidgetStatePropertyAll(Size(0, 38)));
+    final shape = const StadiumBorder();
+    final style = ButtonStyle(shape: WidgetStatePropertyAll(shape), visualDensity: VisualDensity.compact, minimumSize: const WidgetStatePropertyAll(Size(0, 38)));
     final text = Text(label, overflow: TextOverflow.ellipsis);
     return strong
         ? FilledButton.icon(onPressed: onTap, icon: Icon(icon, size: 17), label: text, style: style)
@@ -772,63 +522,72 @@ class _NurseryScreenState extends State<NurseryScreen> {
         for (var i = 0; i < nurseryCharacters.length; i++) DropdownMenuItem(value: i, child: _t(nurseryCharacters[i].label)),
       ];
 
-  Widget _mono(String text, {double maxHeight = 110}) => Container(
+  Widget _promptPreview(String text) => Container(
         width: double.infinity,
-        constraints: BoxConstraints(maxHeight: maxHeight),
+        constraints: const BoxConstraints(maxHeight: 110),
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(color: DfColors.raise, borderRadius: BorderRadius.circular(12), border: Border.all(color: DfColors.line)),
-        child: SingleChildScrollView(child: SelectableText(text, style: const TextStyle(fontSize: 12, fontFamily: 'monospace'))),
+        child: SingleChildScrollView(child: SelectableText(text, style: const TextStyle(fontSize: 12))),
       );
 
-  Widget _label(String s) => Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(s, style: const TextStyle(fontSize: 12.5, color: DfColors.muted, fontWeight: FontWeight.w600)));
-
-  Widget _empty(String text, {String? action, VoidCallback? onTap}) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(text, style: const TextStyle(fontSize: 13, color: DfColors.muted)),
-        if (action != null) ...[const SizedBox(height: 10), _pill(action, Icons.arrow_forward_rounded, onTap, strong: true)],
-      ]);
-
   static String _two2(int n) => n.toString().padLeft(2, '0');
+  static String _mmss(double s) => '${_two2(s ~/ 60)}:${_two2(s.floor() % 60)}';
 
-  String _timeText(int i) {
-    final sp = _spans;
-    if (i >= sp.length) return '';
-    return '${nurseryClock(sp[i].$1)} – ${nurseryClock(sp[i].$2)}';
+  /// "00:00 – 00:08" for every scene: the song length (or 8 s a scene before a song is chosen) shared by the same weights the video uses.
+  List<String> _sceneTimes(List<NurseryPackScene> sc) {
+    if (sc.isEmpty) return const [];
+    final total = _d.songMs > 0 ? _d.songMs / 1000 : sc.length * 8.0;
+    final ls = _lyricScenes;
+    var w = ls.length == sc.length ? sceneWeights(ls) : List<double>.filled(sc.length, 1);
+    var sum = w.fold<double>(0, (a, b) => a + b);
+    if (sum <= 0) {
+      w = List<double>.filled(sc.length, 1);
+      sum = sc.length.toDouble();
+    }
+    var t = 0.0;
+    final out = <String>[];
+    for (final x in w) {
+      final e = t + total * x / sum;
+      out.add('${_mmss(t)} – ${_mmss(e)}');
+      t = e;
+    }
+    return out;
   }
 
   // ---- screen ----
   @override
   Widget build(BuildContext context) {
     if (!_loaded) return Scaffold(appBar: AppBar(title: const Text('Nursery Studio')), body: const Center(child: CircularProgressIndicator()));
+    final scenes = _scenes;
     final body = switch (_tab) {
       0 => _setupTab(),
-      1 => _scenesTab(),
-      2 => _assetsTab(),
-      3 => _renderTab(),
-      _ => _savedTab(),
+      1 => _scenesTab(scenes),
+      _ => _exportTab(scenes),
     };
     return Scaffold(
       appBar: AppBar(
         title: const Text('Nursery Studio'),
-        actions: [
-          Padding(padding: const EdgeInsets.only(right: 2), child: _badge(_colab ? '● Colab' : '○ Colab မချိတ်ရသေး', color: _colab ? DfColors.ok : DfColors.warn)),
-          IconButton(tooltip: 'ဒီ screen က ဘာလုပ်ပေးလဲ', icon: const Icon(Icons.info_outline), onPressed: _about),
-        ],
+        actions: [IconButton(tooltip: 'ဒီ screen က ဘာလုပ်ပေးလဲ', icon: const Icon(Icons.info_outline), onPressed: _about)],
       ),
       body: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          child: SegmentedButton<int>(
+            showSelectedIcon: false,
+            expandedInsets: EdgeInsets.zero,
+            style: ButtonStyle(visualDensity: VisualDensity.comfortable, shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)))),
+            segments: const [
+              ButtonSegment(value: 0, label: Text('1. Setup')),
+              ButtonSegment(value: 1, label: Text('2. Scenes')),
+              ButtonSegment(value: 2, label: Text('3. Export')),
+            ],
+            selected: {_tab},
+            onSelectionChanged: (s) => setState(() => _tab = s.first),
+          ),
+        ),
         if (_msg != null) _banner(),
         Expanded(child: body),
       ]),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: _goTab,
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.tune), label: 'Setup'),
-          NavigationDestination(icon: Icon(Icons.movie_filter_outlined), selectedIcon: Icon(Icons.movie_filter), label: 'Scenes'),
-          NavigationDestination(icon: Icon(Icons.inventory_2_outlined), selectedIcon: Icon(Icons.inventory_2), label: 'Assets'),
-          NavigationDestination(icon: Icon(Icons.movie_creation_outlined), selectedIcon: Icon(Icons.movie_creation), label: 'Render'),
-          NavigationDestination(icon: Icon(Icons.bookmark_border), selectedIcon: Icon(Icons.bookmark), label: 'Saved'),
-        ],
-      ),
     );
   }
 
@@ -836,7 +595,7 @@ class _NurseryScreenState extends State<NurseryScreen> {
     final c = _err ? DfColors.danger : DfColors.ok;
     return Container(
       width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
       padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
       decoration: BoxDecoration(color: c.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12), border: Border.all(color: c.withValues(alpha: 0.5))),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -855,7 +614,6 @@ class _NurseryScreenState extends State<NurseryScreen> {
         title: const Text('Nursery Studio'),
         content: const Text(
           'ကိုယ်ပိုင် (original) ကလေးသီချင်း ဗီဒီယိုအတွက် prompt တွေ ထုတ်ပေးပြီး၊ ပြီးသား သီချင်း + ပုံတွေကို Colab မှာ karaoke စာတန်းနဲ့ ပေါင်းပေးတယ်။\n\n'
-          'Setup → Scenes → Assets → Render → Saved ဆိုပြီး KidsTube page အတိုင်း tab ၅ ခု။\n\n'
           'သီချင်း / ပုံ / animation ကို App က မဖန်တီးဘူး — Suno၊ Gemini၊ Veo / Kling စတဲ့ AI tool တွေမှာ ကိုယ်တိုင် ဖန်တီးရမယ်။',
         ),
         actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
@@ -866,20 +624,17 @@ class _NurseryScreenState extends State<NurseryScreen> {
   // ---- tab 1: setup ----
   Widget _setupTab() {
     final lyr = _lyricScenes;
-    final songwriter = _promptMode == NurseryPromptMode.songwriter;
     return ListView(
       key: const PageStorageKey('nursery_setup'),
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
       children: [
-        _card('1. Episode Preset & Topic', Icons.auto_awesome, [
-          _drop<int>('Quick Episode Template', _presetIdx, [
-            const DropdownMenuItem(value: -1, child: Text('— template ရွေးပါ —')),
-            for (var i = 0; i < nurseryPresets.length; i++) DropdownMenuItem(value: i, child: _t(nurseryPresets[i].label)),
-          ], (v) {
-            final i = v ?? -1;
-            setState(() => _presetIdx = i);
-            if (i >= 0) _preset(nurseryPresets[i]);
-          }),
+        _card('Quick presets & topic', Icons.auto_awesome, [
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(children: [
+              for (final p in nurseryPresets) Padding(padding: const EdgeInsets.only(right: 8), child: ActionChip(label: Text(p.label), onPressed: () => _preset(p))),
+            ]),
+          ),
           _gap,
           TextField(
             controller: _topic,
@@ -887,184 +642,130 @@ class _NurseryScreenState extends State<NurseryScreen> {
             maxLines: 3,
             onChanged: (_) => _changed(),
             decoration: InputDecoration(
-              labelText: 'Song Title / Topic',
+              labelText: 'သီချင်း ခေါင်းစဉ် / အကြောင်းအရာ',
               hintText: 'English ကောင်း',
-              suffixIcon: IconButton(tooltip: '🎲 Random Idea', icon: const Icon(Icons.casino_outlined), onPressed: _randomIdea),
+              suffixIcon: IconButton(tooltip: 'အကြံ တစ်ခု ရွေးပေး', icon: const Icon(Icons.casino_outlined), onPressed: _randomIdea),
             ),
           ),
           _gap,
-          _drop<int>('Music Genre & Vibe', _d.genre, [for (final g in NurseryGenre.values) DropdownMenuItem(value: g.index, child: _t(g.label))], (v) => _changed(_d.copyWith(genre: v))),
+          _drop<int>('Theme', _d.theme, [for (final t in NurseryTheme.values) DropdownMenuItem(value: t.index, child: _t(t.label))], (v) => _changed(_d.copyWith(theme: v))),
         ]),
-        _card('2. Multi-Character Cast (${nurseryCharacters.length})', Icons.groups_2_outlined, [
+        _card('Character cast', Icons.groups_2_outlined, [
           _drop<int>('⭐ Hero', _d.hero, [const DropdownMenuItem(value: -1, child: Text('— ကိုယ်ပိုင် (အောက်မှာ ရေး) —')), ..._castItems('').skip(1)], (v) => _changed(_d.copyWith(hero: v))),
           if (_d.hero < 0) ...[
             _gap,
             TextField(controller: _heroC, minLines: 1, maxLines: 3, onChanged: (_) => _changed(), decoration: const InputDecoration(labelText: 'Hero ပုံစံ (English)', hintText: 'a cute little fox cub with a green scarf')),
           ],
           _gap,
-          _two(
-            _drop<int>('🤝 Friend 1', _d.friend1, _castItems('— မရှိ —'), (v) => _changed(_d.copyWith(friend1: v))),
-            _drop<int>('🎈 Friend 2', _d.friend2, _castItems('— မရှိ —'), (v) => _changed(_d.copyWith(friend2: v))),
-          ),
+          _drop<int>('🤝 Friend 1', _d.friend1, _castItems('— မရှိ —'), (v) => _changed(_d.copyWith(friend1: v))),
           _gap,
+          _drop<int>('🎈 Friend 2', _d.friend2, _castItems('— မရှိ —'), (v) => _changed(_d.copyWith(friend2: v))),
+        ]),
+        _card('Style, language & sound', Icons.palette_outlined, [
           _two(
-            _drop<int>('Art Style', _d.style, [for (final s in NurseryStyle.values) DropdownMenuItem(value: s.index, child: _t(s.label))], (v) => _changed(_d.copyWith(style: v))),
-            _drop<int>('Target Video Tool', _d.tool, [for (var i = 0; i < nurseryVideoTools.length; i++) DropdownMenuItem(value: i, child: _t(nurseryVideoTools[i]))], (v) => _changed(_d.copyWith(tool: v))),
-          ),
-          _gap,
-          _two(
-            _drop<int>('Language', _d.lang, [for (final l in NurseryLang.values) DropdownMenuItem(value: l.index, child: _t(l.label))], (v) => _changed(_d.copyWith(lang: v))),
-            _drop<int>('Tempo', _d.tempo, [for (var i = 0; i < nurseryTempos.length; i++) DropdownMenuItem(value: i, child: _t(nurseryTempos[i]))], (v) => _changed(_d.copyWith(tempo: v))),
-          ),
-          _gap,
-          _two(
-            _drop<int>('Scenes (4–12)', _d.scenes, [for (var n = 4; n <= 12; n++) DropdownMenuItem(value: n, child: Text('$n'))], (v) => _changed(_d.copyWith(scenes: v))),
+            _drop<int>('ဘာသာစကား', _d.lang, [for (final l in NurseryLang.values) DropdownMenuItem(value: l.index, child: _t(l.label))], (v) => _changed(_d.copyWith(lang: v))),
             _drop<String>('Aspect ratio', _d.ratio, [DropdownMenuItem(value: '16:9', child: _t('16:9 YouTube')), DropdownMenuItem(value: '9:16', child: _t('9:16 Shorts'))], (v) => _changed(_d.copyWith(ratio: v))),
           ),
-          if (lyr.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text('Lyrics ကနေ Scene ${lyr.length} ခု ခွဲပြီးသား (Verse / Chorus တစ်ခုချင်း = ပုံတစ်ပုံ) — Scenes အရေအတွက်ကို lyrics အတိုင်း သုံးမယ်', style: const TextStyle(fontSize: 12, color: DfColors.ok)),
-          ],
           _gap,
-          GradientButton(label: 'Generate Full Production Pack', icon: Icons.rocket_launch_outlined, onPressed: _generate),
-          const SizedBox(height: 6),
-          const Text('App ထဲက engine နဲ့ Scene ပုံစံ + prompt တွေ ချက်ချင်းထုတ်တယ် (API မလို၊ အခမဲ့)', style: TextStyle(fontSize: 11.5, color: DfColors.muted)),
-        ]),
-        _cardN(
-          '3. AI Master Songwriter Prompt',
-          Icons.psychology_alt_outlined,
-          border: DfColors.cyan.withValues(alpha: 0.5),
-          hint: 'API Key မလိုဘဲ Gemini / ChatGPT / Claude ဆီ ပို့ပြီး သီချင်းကောင်းကောင်း ရေးခိုင်းပါ။ အပေါ်က setting တွေပြောင်းရင် Prompt အလိုလို ပြောင်းတယ်။',
-          children: [
-            _drop<int>('Prompt Mode', _d.mode, [
-              DropdownMenuItem(value: 0, child: _t('🎵 Songwriter Mode (Song + Suno Style & Lyrics)')),
-              DropdownMenuItem(value: 1, child: _t('🎬 Full Episode JSON (Song + Scenes + SEO)')),
-            ], (v) => _changed(_d.copyWith(mode: v))),
+          _drop<int>('ပုံစံ (style)', _d.style, [for (final s in NurseryStyle.values) DropdownMenuItem(value: s.index, child: _t(s.label))], (v) => _changed(_d.copyWith(style: v))),
+          _gap,
+          _drop<int>('Music genre', _d.genre, [for (final g in NurseryGenre.values) DropdownMenuItem(value: g.index, child: _t(g.label))], (v) => _changed(_d.copyWith(genre: v))),
+          _gap,
+          _drop<int>('Tempo', _d.tempo, [for (var i = 0; i < nurseryTempos.length; i++) DropdownMenuItem(value: i, child: _t(nurseryTempos[i]))], (v) => _changed(_d.copyWith(tempo: v))),
+          _gap,
+          _drop<int>('Video AI tool', _d.tool, [for (var i = 0; i < nurseryVideoTools.length; i++) DropdownMenuItem(value: i, child: _t(nurseryVideoTools[i]))], (v) => _changed(_d.copyWith(tool: v))),
+          if (lyr.isEmpty) ...[
             _gap,
-            TextField(controller: _twist, minLines: 1, maxLines: 2, onChanged: (_) => _changed(), decoration: const InputDecoration(labelText: 'Special Twist / Extra Note (Optional)', hintText: 'Add animal sounds / Funny sneeze part')),
-            _gap,
-            _label('📋 Generated Master Prompt'),
-            _mono(_masterPrompt, maxHeight: 190),
-            const SizedBox(height: 12),
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              _pill('Copy Prompt', Icons.copy, () => _copy(_masterPrompt, 'Master Prompt')),
-              _pill('Copy & Open Gemini', Icons.auto_awesome, () => _gemini(_masterPrompt)),
-              _pill('ChatGPT', Icons.chat_bubble_outline, () => _copyAndOpen(_masterPrompt, 'Master Prompt', 'https://chatgpt.com/', 'ChatGPT')),
-              _pill('Claude', Icons.smart_toy_outlined, () => _copyAndOpen(_masterPrompt, 'Master Prompt', 'https://claude.ai/new', 'Claude')),
-              if (_ai.ready) _pill(_writing ? 'ရေးနေတယ် …' : 'Gemini key နဲ့ တိုက်ရိုက်ရေး', Icons.bolt, _writing ? null : _writeWithKey, strong: true),
+            Row(children: [
+              _badge('Scene ${_d.scenes}'),
+              Expanded(child: Slider(value: _d.scenes.toDouble(), min: 4, max: 12, divisions: 8, onChanged: (v) => _changed(_d.copyWith(scenes: v.round())))),
             ]),
-            if (!songwriter) ...[
-              const SizedBox(height: 8),
-              const Text('JSON အဖြေကို အောက်က ၄ မှာ paste လုပ်ရင် Lyrics + Scene + Title/Tags အကုန် ဝင်သွားမယ်', style: TextStyle(fontSize: 11.5, color: DfColors.muted)),
-            ],
-          ],
-        ),
-        _cardN(
-          '4. Paste AI Song / Result Back',
-          Icons.move_to_inbox_outlined,
-          border: DfColors.ok.withValues(alpha: 0.5),
-          hint: 'AI ရေးပေးတဲ့ သီချင်း (သို့မဟုတ် JSON) ကို paste လုပ်ပြီး Apply နှိပ်ပါ — Style နဲ့ Lyrics ကို အလိုလို ခွဲပေးမယ်။',
-          children: [
-            TextField(controller: _paste, minLines: 4, maxLines: 8, decoration: const InputDecoration(hintText: 'Paste Gemini / ChatGPT response here (Suno Style + Lyrics OR Full JSON)…', alignLabelWithHint: true)),
-            const SizedBox(height: 10),
-            Align(alignment: Alignment.centerLeft, child: _pill('Clipboard က paste', Icons.content_paste, _pasteClipboard)),
+          ] else ...[
             _gap,
-            GradientButton(label: 'Apply AI Song to Studio', icon: Icons.bolt, onPressed: _applyPaste),
+            Text('Lyrics ကနေ Scene ${lyr.length} ခု ခွဲပြီးသား (Verse / Chorus တစ်ခုချင်း = ပုံတစ်ပုံ)', style: const TextStyle(fontSize: 12, color: DfColors.ok)),
           ],
-        ),
+        ]),
+        GradientButton(label: 'ဆက်သွားမယ် · Scenes', icon: Icons.arrow_forward_rounded, onPressed: () => setState(() => _tab = 1)),
       ],
     );
   }
 
-  // ---- tab 2: song, beat simulator, storyboard ----
-  Widget _scenesTab() {
-    final scenes = _scenes;
+  // ---- tab 2: lyrics, prompts, scenes ----
+  Widget _scenesTab(List<NurseryPackScene> scenes) {
+    final times = _sceneTimes(scenes);
+    final sheets = _castSheets;
     final lyr = _lyricScenes;
     return ListView(
       key: const PageStorageKey('nursery_scenes'),
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
       children: [
-        _cardN(
-          'Suno Music & Live Beat Simulator',
-          Icons.music_note_outlined,
-          trailing: _pill('Copy & Open Suno', Icons.rocket_launch_outlined, () => _copyAndOpen('STYLE:\n$_musicPrompt\n\nLYRICS:\n${_lyrics.text}', 'Style + Lyrics', 'https://suno.com/create', 'Suno')),
-          children: [
-            _label('Song style (Suno / Udio ထဲ style အဖြစ် ထည့်)'),
-            _mono(_musicPrompt, maxHeight: 90),
-            const SizedBox(height: 10),
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              _pill('Copy style', Icons.copy, () => _copy(_musicPrompt, 'Song style')),
-              if (_d.songStyle.trim().isNotEmpty) _pill('App ရဲ့ style သုံး', Icons.restart_alt, () => _changed(_d.copyWith(songStyle: ''))),
-            ]),
-            _gap,
-            _beatStage(),
-            _gap,
-            TextField(
-              controller: _lyrics,
-              minLines: 5,
-              maxLines: 14,
-              onChanged: (_) => _changed(),
-              decoration: const InputDecoration(labelText: '🎤 Lyrics (ပြင်လို့ရတယ် — Render tab မှာ karaoke အတွက် သုံးမယ်)', hintText: '[Verse 1]\n…', alignLabelWithHint: true),
+        _card('① Lyrics', Icons.lyrics_outlined, [
+          const Text('စာရေး AI (Gemini စသည်) ထဲ ထည့်၊ ရလာတဲ့ အဖြေကို အောက်မှာ paste လုပ်ပါ (Style + Lyrics အလိုလို ခွဲပေးမယ်)။', style: TextStyle(fontSize: 12, color: DfColors.muted)),
+          const SizedBox(height: 10),
+          _promptPreview(_lyricsPrompt),
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            _pill('Copy', Icons.copy, () => _copy(_lyricsPrompt, 'Lyrics prompt')),
+            _pill('Gemini ဖွင့်', Icons.auto_awesome, () => _gemini(_lyricsPrompt)),
+            if (_ai.ready) _pill(_writing ? 'ရေးနေတယ် …' : 'Gemini key နဲ့ ရေး', Icons.bolt, _writing ? null : _writeLyrics, strong: true),
+          ]),
+          _gap,
+          TextField(
+            controller: _lyrics,
+            minLines: 4,
+            maxLines: 12,
+            onChanged: (_) => _changed(),
+            decoration: const InputDecoration(labelText: 'Lyrics (AI ရေးတာ paste / ကိုယ်တိုင်ရေး)', hintText: '[Verse 1]\n…', alignLabelWithHint: true),
+          ),
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            _pill('Clipboard က paste', Icons.content_paste, _pasteAnswer),
+            _pill('Style / Lyrics ခွဲ', Icons.call_split, _lyrics.text.trim().isEmpty ? null : () => _applyAnswer(_lyrics.text)),
+            if (_d.songStyle.trim().isNotEmpty) _badge('Song style ✓', color: DfColors.ok),
+            if (lyr.isNotEmpty) _badge('${lyr.length} scene', color: DfColors.cyan),
+          ]),
+        ]),
+        _card('② Song prompt', Icons.music_note_outlined, [
+          const Text('Suno / Udio ထဲ style အဖြစ် ထည့်၊ lyrics ကို Lyrics ကွက်မှာ ထည့်', style: TextStyle(fontSize: 12, color: DfColors.muted)),
+          const SizedBox(height: 10),
+          _promptPreview(_musicPrompt),
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            _pill('Copy', Icons.copy, () => _copy(_musicPrompt, 'Song prompt')),
+            if (_d.songStyle.trim().isNotEmpty) _pill('App ရဲ့ style သုံး', Icons.restart_alt, () => _changed(_d.copyWith(songStyle: ''))),
+          ]),
+        ]),
+        _card('③ Character sheets', Icons.face_retouching_natural_outlined, [
+          const Text('ပုံထုတ် AI မှာ အရင်လုပ်၊ ရတဲ့ပုံကို scene တိုင်းမှာ reference အဖြစ် ထည့်', style: TextStyle(fontSize: 12, color: DfColors.muted)),
+          const SizedBox(height: 10),
+          for (final c in sheets)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(children: [
+                Expanded(child: Text('${c.role} · ${c.name}', style: const TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis)),
+                const SizedBox(width: 8),
+                _pill('Copy', Icons.copy, () => _copy(c.prompt, '${c.role} sheet')),
+              ]),
             ),
-            const SizedBox(height: 10),
-            Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-              _pill('Style / Lyrics ခွဲ', Icons.call_split, _lyrics.text.trim().isEmpty ? null : () => _applyText(_lyrics.text)),
-              if (_d.songStyle.trim().isNotEmpty) _badge('Song style ✓', color: DfColors.ok),
-              if (lyr.isNotEmpty) _badge('${lyr.length} scene', color: DfColors.cyan),
-            ]),
-          ],
-        ),
+          Row(children: [
+            const Expanded(child: Text('Negative prompt', style: TextStyle(fontSize: 13))),
+            const SizedBox(width: 8),
+            _pill('Copy', Icons.copy, () => _copy(nurseryNegativePrompt, 'Negative prompt')),
+          ]),
+        ]),
         Padding(
           padding: const EdgeInsets.only(bottom: 10, top: 2),
           child: Row(children: [
             const Icon(Icons.movie_filter_outlined, size: 20, color: DfColors.accent),
             const SizedBox(width: 8),
-            Expanded(child: Text('Visual Storyboard Timeline · ${scenes.length}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15))),
-            if (scenes.isNotEmpty) _pill('Prompt အားလုံး', Icons.copy_all, () => _copy(_allPrompts(), 'Prompt အားလုံး')),
+            Expanded(child: Text('Scenes · ${scenes.length}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15))),
+            _pill('Prompt အားလုံး', Icons.copy_all, () => _copy(_allPrompts(), 'Prompt အားလုံး')),
           ]),
         ),
-        if (scenes.isEmpty)
-          _card('Scene မရှိသေးဘူး', Icons.info_outline, [
-            _empty('Setup tab မှာ Generate Full Production Pack နှိပ်ပါ (သို့) AI ရေးပေးတဲ့ သီချင်း / JSON ကို paste လုပ်ပြီး Apply နှိပ်ပါ။', action: 'Pack ထုတ်မယ်', onTap: _generate),
-          ])
-        else ...[
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: _pill('Lyrics ကနေ Scene ပြန်ခွဲ', Icons.refresh, () {
-                final p = _buildPack();
-                _changed(_d.copyWith(pack: p));
-                _say('Scene ${p.length} ခု ပြန်ခွဲပြီး ✓ (Remix လုပ်ထားတာတွေ ပျောက်မယ်)');
-              }),
-            ),
-          ),
-          for (var i = 0; i < scenes.length; i++) _sceneCard(scenes[i], _timeText(i)),
-        ],
+        for (var i = 0; i < scenes.length; i++) _sceneCard(scenes[i], i < times.length ? times[i] : ''),
         const SizedBox(height: 6),
-        GradientButton(label: 'ဆက်သွားမယ် · Assets', icon: Icons.arrow_forward_rounded, onPressed: () => _goTab(2)),
+        GradientButton(label: 'ဆက်သွားမယ် · Export', icon: Icons.arrow_forward_rounded, onPressed: () => setState(() => _tab = 2)),
       ],
-    );
-  }
-
-  Widget _beatStage() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: DfColors.raise, borderRadius: BorderRadius.circular(14), border: Border.all(color: DfColors.cyan.withValues(alpha: 0.4))),
-      child: Column(children: [
-        Text(_now.isEmpty ? '🎤 Play Beat နှိပ်ပြီး BPM နဲ့ စာသား စမ်းကြည့်' : '🎤 $_now', textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 6),
-        Text(_next.isEmpty ? '' : 'Next: $_next', textAlign: TextAlign.center, style: const TextStyle(fontSize: 12.5, color: DfColors.muted)),
-        const SizedBox(height: 12),
-        Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          _pill('Play Beat', Icons.play_arrow_rounded, _beating ? null : _startBeat, strong: true),
-          _pill('Stop', Icons.stop_rounded, _beating ? _stopBeat : null),
-          _badge('${bpmOf(_tempo)} BPM', color: DfColors.cyan),
-        ]),
-        const SizedBox(height: 6),
-        const Text('အသံက ဖုန်းရဲ့ click အသံ + တုန်ခါမှု — အသံပိတ်ထားရင် တုန်ခါမှုပဲ ရမယ်', style: TextStyle(fontSize: 11, color: DfColors.muted), textAlign: TextAlign.center),
-      ]),
     );
   }
 
@@ -1125,7 +826,7 @@ class _NurseryScreenState extends State<NurseryScreen> {
       decoration: BoxDecoration(color: DfColors.surface.withValues(alpha: 0.78), borderRadius: BorderRadius.circular(16), border: Border.all(color: DfColors.line)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
-          _badge('🎬 Scene ${_two2(s.number)}', filled: true),
+          _badge('Scene ${_two2(s.number)}', filled: true),
           const SizedBox(width: 8),
           if (time.isNotEmpty) _badge(time, color: DfColors.cyan),
           const Spacer(),
@@ -1134,25 +835,13 @@ class _NurseryScreenState extends State<NurseryScreen> {
         const SizedBox(height: 12),
         _mediaBox(s, file),
         const SizedBox(height: 12),
-        if (s.action.isNotEmpty) Text(s.action, style: const TextStyle(fontSize: 13)),
-        if (s.line.isNotEmpty) ...[
-          const SizedBox(height: 6),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(color: DfColors.accent.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(8)),
-            child: Text('🎤 "${s.line}"', style: const TextStyle(fontSize: 12.5)),
-          ),
-        ],
-        const SizedBox(height: 8),
-        Text(s.imagePrompt, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: DfColors.muted, fontFamily: 'monospace')),
+        Text(s.action, style: const TextStyle(fontSize: 13)),
         const SizedBox(height: 4),
-        Text('🎥 ${s.videoPrompt}', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: DfColors.cyan.withValues(alpha: 0.9), fontFamily: 'monospace')),
+        Text('🎵 ${s.line}', style: const TextStyle(fontSize: 12.5, color: DfColors.muted)),
         const SizedBox(height: 12),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          _pill('Img', Icons.image_outlined, () => _copy(s.imagePrompt, 'Scene ${s.number} ပုံ prompt')),
-          _pill('Video', Icons.movie_outlined, () => _copy(s.videoPrompt, 'Scene ${s.number} video prompt')),
-          _pill('Flow', Icons.rocket_launch_outlined, () => _copyAndOpen(s.videoPrompt, 'Scene ${s.number} video prompt', 'https://labs.google/fx/tools/flow', 'Google Flow')),
-          _pill('Remix', Icons.refresh, () => _remix(s)),
+          _pill('Image prompt', Icons.image_outlined, () => _copy(s.imagePrompt, 'Scene ${s.number} ပုံ prompt')),
+          _pill('Video prompt', Icons.movie_outlined, () => _copy(s.videoPrompt, 'Scene ${s.number} video prompt')),
           _pill('Phone', Icons.phone_android, _busy ? null : () => _pickScene(s.number)),
           _pill('Library', Icons.cloud_outlined, _busy ? null : () => _libScene(s.number)),
         ]),
@@ -1160,80 +849,7 @@ class _NurseryScreenState extends State<NurseryScreen> {
     );
   }
 
-  // ---- tab 3: assets ----
-  Widget _assetsTab() {
-    final sheets = _castSheets;
-    final seo = _seo;
-    return ListView(
-      key: const PageStorageKey('nursery_assets'),
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-      children: [
-        _cardN('Character Turnaround & Group Lineup Lock', Icons.face_retouching_natural_outlined, hint: 'ပုံထုတ် AI မှာ အရင်လုပ်၊ ရတဲ့ပုံကို scene တိုင်းမှာ reference အဖြစ် ထည့် (ဇာတ်ကောင် မပြောင်းအောင်)', children: [
-          if (sheets.isEmpty) _empty('Setup မှာ Hero ရွေးပါ'),
-          for (final c in sheets) ...[
-            Text('${c.role}: ${c.name}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: DfColors.accent)),
-            const SizedBox(height: 6),
-            _mono(c.prompt, maxHeight: 90),
-            const SizedBox(height: 8),
-            Align(alignment: Alignment.centerLeft, child: _pill('Copy Sheet Prompt', Icons.copy, () => _copy(c.prompt, '${c.role} sheet'))),
-            const SizedBox(height: 14),
-          ],
-          Row(children: [
-            const Expanded(child: Text('Negative prompt', style: TextStyle(fontSize: 13))),
-            const SizedBox(width: 8),
-            _pill('Copy', Icons.copy, () => _copy(nurseryNegativePrompt, 'Negative prompt')),
-          ]),
-        ]),
-        _cardN('High-CTR YouTube Thumbnails (${seo.thumbs.length} Concepts)', Icons.image_outlined, hint: 'ပုံထဲမှာ စာ မပါဘူး — စာကို ပုံရပြီးမှ Editor မှာ ထည့်', children: [
-          for (final t in seo.thumbs) ...[
-            Text('${t.concept} — "${t.overlay}"', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: DfColors.warn)),
-            const SizedBox(height: 6),
-            _mono(t.prompt, maxHeight: 90),
-            const SizedBox(height: 8),
-            Align(alignment: Alignment.centerLeft, child: _pill('Copy Thumbnail Prompt', Icons.copy, () => _copy('${t.prompt}\n\nAdd afterwards in an editor: "${t.overlay}"', 'Thumbnail prompt'))),
-            const SizedBox(height: 14),
-          ],
-        ]),
-        _cardN('YouTube & TikTok SEO Metadata', Icons.trending_up, hint: 'Title / Tags / Description — ကိုယ်ပိုင်ပြင်သုံးပါ (view / ဝင်ငွေ မကတိပြုဘူး)', children: [
-          _label('Viral Titles'),
-          _mono(seo.titles.join('\n'), maxHeight: 100),
-          const SizedBox(height: 8),
-          Align(alignment: Alignment.centerLeft, child: _pill('Copy Titles', Icons.copy, () => _copy(seo.titles.join('\n'), 'Titles'))),
-          _gap,
-          _label('Description'),
-          _mono(seo.description, maxHeight: 120),
-          const SizedBox(height: 8),
-          Align(alignment: Alignment.centerLeft, child: _pill('Copy Description', Icons.copy, () => _copy(seo.description, 'Description'))),
-          _gap,
-          _label('Tags'),
-          _mono(seo.tags, maxHeight: 80),
-          const SizedBox(height: 8),
-          Align(alignment: Alignment.centerLeft, child: _pill('Copy Tags', Icons.copy, () => _copy(seo.tags, 'Tags'))),
-          const SizedBox(height: 18),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            _pill('Export Bible (.TXT)', Icons.menu_book_outlined, _exportBible, strong: true),
-            _pill('Export Draft (.SRT)', Icons.subtitles_outlined, _exportSrt),
-          ]),
-        ]),
-        Container(
-          decoration: BoxDecoration(color: DfColors.surface.withValues(alpha: 0.78), borderRadius: BorderRadius.circular(16), border: Border.all(color: DfColors.line)),
-          clipBehavior: Clip.antiAlias,
-          child: Theme(
-            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-            child: ExpansionTile(
-              leading: const Icon(Icons.checklist_rtl, color: DfColors.accent),
-              title: const Text('Upload မတင်ခင် စစ်ရန်စာရင်း', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-              childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-              expandedCrossAxisAlignment: CrossAxisAlignment.start,
-              children: [for (final c in nurseryChecklist) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('• $c', style: const TextStyle(fontSize: 12.5)))],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  // ---- tab 4: render ----
+  // ---- tab 3: export ----
   Widget _statusRow(IconData icon, String label, String value, {required bool ok, Widget? badge, List<Widget> actions = const []}) {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1252,40 +868,14 @@ class _NurseryScreenState extends State<NurseryScreen> {
     ]);
   }
 
-  Widget _progressCard() => Container(
-        margin: const EdgeInsets.only(bottom: 14),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(color: DfColors.surface.withValues(alpha: 0.78), borderRadius: BorderRadius.circular(16), border: Border.all(color: DfColors.accent)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(_what, style: const TextStyle(fontWeight: FontWeight.w700)),
-          const SizedBox(height: 8),
-          LinearProgressIndicator(value: _pct > 0 ? _pct / 100 : null, minHeight: 6, borderRadius: BorderRadius.circular(6)),
-          const SizedBox(height: 8),
-          Text('$_stage${_pct > 0 ? ' · $_pct%' : ''}', style: const TextStyle(fontSize: 12.5)),
-          const SizedBox(height: 10),
-          Align(alignment: Alignment.centerLeft, child: _pill('ရပ်မယ်', Icons.stop_circle_outlined, _stop)),
-        ]),
-      );
-
-  Widget _check(String label, String sub, bool value, void Function(bool) onChanged) => CheckboxListTile(
-        contentPadding: EdgeInsets.zero,
-        controlAffinity: ListTileControlAffinity.leading,
-        dense: true,
-        value: value,
-        onChanged: (v) => onChanged(v ?? false),
-        title: Text(label, style: const TextStyle(fontSize: 13.5)),
-        subtitle: Text(sub, style: const TextStyle(fontSize: 11.5, color: DfColors.muted)),
-      );
-
-  Widget _renderTab() {
-    final scenes = _scenes;
+  Widget _exportTab(List<NurseryPackScene> scenes) {
     final have = [for (final s in scenes) if (_d.sceneFiles.containsKey(s.number)) s].length;
+    final seo = _seo;
     return ListView(
-      key: const PageStorageKey('nursery_render'),
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      key: const PageStorageKey('nursery_export'),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
       children: [
-        if (_busy) _progressCard(),
-        _cardN('Step 1: Whisper Auto-Karaoke Sync', Icons.mic_none, hint: 'သီချင်းတင်ပြီး စာသားကို အချိန်နဲ့ ချိတ် (karaoke စာတန်း)', children: [
+        _card('Ready to export', Icons.fact_check_outlined, [
           _statusRow(
             Icons.music_note_outlined,
             'Song (.mp3 / .wav, 24 MB အောက်)',
@@ -1293,122 +883,99 @@ class _NurseryScreenState extends State<NurseryScreen> {
             ok: _d.song.isNotEmpty,
             actions: [_pill(_d.song.isEmpty ? 'သီချင်း ရွေး' : 'ပြောင်း', Icons.upload_file, _busy ? null : _pickSong)],
           ),
-          _gap,
-          _label('Sync Mode'),
-          Wrap(spacing: 8, runSpacing: 6, children: [
-            ChoiceChip(label: const Text('Proportional (Lyrics ကနေ)'), selected: _mode == 'lyrics', onSelected: (_) => setState(() => _mode = 'lyrics')),
-            ChoiceChip(label: const Text('Whisper Auto Sync'), selected: _mode == 'whisper', onSelected: (_) => setState(() => _mode = 'whisper')),
-          ]),
-          const SizedBox(height: 6),
-          Text(
-            _mode == 'lyrics' ? 'စာကြောင်းအရှည်အလိုက် အကြမ်းချိန် (မြန်မာ / ဘာသာမရွေး သုံးလို့ရ)' : 'English / 中文 အတွက်ပဲ ကောင်း၊ မြန်မာစာ မမှန်နိုင်ဘူး',
-            style: const TextStyle(fontSize: 12, color: DfColors.muted),
-          ),
-          if (_mode == 'whisper') ...[
-            _gap,
-            _drop<int>('Whisper Model', _d.whisper, [
-              for (var i = 0; i < nurseryWhisperSizes.length; i++) DropdownMenuItem(value: i, child: _t(const ['tiny — အမြန်ဆုံး၊ အမှားများ', 'base — မြန်', 'small — ပုံမှန် (အကြံပြု)'][i])),
-            ], (v) => _changed(_d.copyWith(whisper: v))),
-          ],
-          _gap,
+          const Divider(height: 28),
           _statusRow(
             Icons.subtitles_outlined,
             'Karaoke စာတန်း',
             _d.karaoke.isEmpty ? 'မရှိသေးဘူး (မလုပ်လည်း ရတယ်၊ စာတန်းမပါဘဲ ထွက်မယ်)' : _d.karaoke,
             ok: _d.karaoke.isNotEmpty,
-            actions: [_pill('Start Job', Icons.play_arrow_rounded, (_busy || _d.song.isEmpty) ? null : _karaoke, strong: true)],
+            actions: [_pill('Karaoke ထုတ်', Icons.lyrics_outlined, (_busy || _d.song.isEmpty) ? null : _karaoke)],
           ),
-        ]),
-        _cardN('Step 2: 1-Click Final MP4 Renderer', Icons.movie_creation_outlined, hint: 'Scene ပုံ / clip တွေကို သီချင်းအပေါ် ခွဲပြီး karaoke စာတန်းနဲ့ MP4 တစ်ခု ထုတ်', children: [
+          const SizedBox(height: 10),
+          Padding(
+            padding: const EdgeInsets.only(left: 30),
+            child: Wrap(spacing: 8, runSpacing: 6, children: [
+              ChoiceChip(label: const Text('Lyrics ကနေ'), selected: _mode == 'lyrics', onSelected: (_) => setState(() => _mode = 'lyrics')),
+              ChoiceChip(label: const Text('Whisper နားထောင်'), selected: _mode == 'whisper', onSelected: (_) => setState(() => _mode = 'whisper')),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(left: 30, top: 6),
+            child: Text(
+              _mode == 'lyrics' ? 'စာကြောင်းအရှည်အလိုက် အကြမ်းချိန် (ဘာသာမရွေး)' : 'English / 中文 အတွက်ပဲ ကောင်း၊ မြန်မာစာ မမှန်နိုင်ဘူး',
+              style: const TextStyle(fontSize: 12, color: DfColors.muted),
+            ),
+          ),
+          const Divider(height: 28),
           _statusRow(
             Icons.photo_library_outlined,
-            'ပုံ / clip (Scene တစ်ခုကို တစ်ခု)',
-            scenes.isEmpty
-                ? 'Scene မရှိသေးဘူး (Setup မှာ Pack ထုတ်ပါ)'
-                : have == scenes.length
-                    ? 'Scene အားလုံး ပြည့်ပြီ'
-                    : 'မရွေးရသေးတဲ့ scene ${scenes.length - have} ခု',
+            'ပုံ / clip',
+            have == scenes.length ? 'Scene အားလုံး ပြည့်ပြီ' : 'မရွေးရသေးတဲ့ scene ${scenes.length - have} ခု (Scenes tab မှာ ထည့်ပါ)',
             ok: have == scenes.length && scenes.isNotEmpty,
-            badge: _badge('$have / ${scenes.length}', color: have == scenes.length && scenes.isNotEmpty ? DfColors.ok : DfColors.warn),
-            actions: [_pill('Scenes tab မှာ ထည့်', Icons.add_photo_alternate_outlined, () => _goTab(1))],
+            badge: _badge('$have / ${scenes.length}', color: have == scenes.length ? DfColors.ok : DfColors.warn),
           ),
-          _gap,
-          _two(
-            _drop<int>('Export Speed Mode', _d.speed, [
-              for (var i = 0; i < nurserySpeeds.length; i++) DropdownMenuItem(value: i, child: _t(const ['Turbo (အမြန်)', 'Balanced', 'Quality (ကြာ)'][i])),
-            ], (v) => _changed(_d.copyWith(speed: v))),
-            _drop<int>('Video Resolution', _d.res, [for (var i = 0; i < nurseryResolutions.length; i++) DropdownMenuItem(value: i, child: Text(nurseryResolutions[i]))], (v) => _changed(_d.copyWith(res: v))),
-          ),
-          const SizedBox(height: 8),
-          _check('Ken Burns zoom', 'ပုံတွေကို ဖြည်းဖြည်း zoom (ပိတ်ရင် ပုံငြိမ်)', _d.kenBurns, (v) => _changed(_d.copyWith(kenBurns: v))),
-          _check('Loudnorm (-14 LUFS)', 'YouTube အသံအတိုးအကျယ် ညှိ', _d.loudnorm, (v) => _changed(_d.copyWith(loudnorm: v))),
-          _check('Fade In / Out', 'အစမှာ ပေါ်လာ၊ အဆုံးမှာ မှေးသွား (ပုံ + အသံ)', _d.fades, (v) => _changed(_d.copyWith(fades: v))),
-          const SizedBox(height: 8),
-          _statusRow(Icons.subtitles_outlined, 'Linked karaoke subtitle', _d.karaoke.isEmpty ? 'မရှိ — စာတန်းမပါဘဲ ထွက်မယ်' : _d.karaoke, ok: _d.karaoke.isNotEmpty),
-          _gap,
-          if (!_busy) GradientButton(label: 'သီချင်း video ထုတ်မယ်', icon: Icons.movie_creation_outlined, onPressed: _make),
-          if (_out != null && !_busy) ...[
-            const SizedBox(height: 12),
-            _statusRow(Icons.movie_outlined, 'ထွက်လာတဲ့ ဗီဒီယို (Colab Drive library ထဲမှာ)', _out!, ok: true),
-            const SizedBox(height: 10),
-            SizedBox(
-              height: 52,
-              child: FilledButton.tonalIcon(
-                style: FilledButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18))),
-                onPressed: _saving ? null : _toPhone,
-                icon: const Icon(Icons.phone_android, size: 20),
-                label: Text(_saving ? 'ယူနေတယ် …' : 'ဖုန်းထဲ (Gallery) ယူမယ်'),
-              ),
-            ),
-          ],
-          if (_saving) const Padding(padding: EdgeInsets.only(top: 8), child: LinearProgressIndicator()),
         ]),
-      ],
-    );
-  }
-
-  // ---- tab 5: saved ----
-  Widget _savedTab() {
-    return ListView(
-      key: const PageStorageKey('nursery_saved'),
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-      children: [
-        _cardN(
-          'Saved Episodes',
-          Icons.bookmark_border,
-          hint: 'ဒီဖုန်းထဲမှာပဲ သိမ်းတယ် (Pack ထုတ်တိုင်း၊ AI အဖြေ ထည့်တိုင်း အလိုလို သိမ်းတယ်)',
-          trailing: _pill('Save', Icons.save_outlined, () => _saveEpisode(), strong: true),
-          children: [
-            if (_saved.isEmpty) _empty('Episode မသိမ်းရသေးဘူး။'),
-            for (final e in _saved)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Row(children: [
-                  Expanded(
-                    child: Material(
-                      color: DfColors.raise,
-                      borderRadius: BorderRadius.circular(12),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(12),
-                        onTap: _busy ? null : () => _openSaved(e),
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Row(children: [
-                              Expanded(child: Text(e.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14))),
-                              if (e.id == _d.episodeId) _badge('ဖွင့်ထား', color: DfColors.ok),
-                            ]),
-                            const SizedBox(height: 4),
-                            Text('Updated: ${_stamp(e.updated)}', style: const TextStyle(fontSize: 11.5, color: DfColors.muted)),
-                          ]),
-                        ),
-                      ),
-                    ),
-                  ),
-                  IconButton(tooltip: 'ဖျက်', icon: const Icon(Icons.delete_outline), onPressed: () => _deleteSaved(e)),
-                ]),
-              ),
+        if (_busy) ...[
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(color: DfColors.surface.withValues(alpha: 0.78), borderRadius: BorderRadius.circular(16), border: Border.all(color: DfColors.accent)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(_what, style: const TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              LinearProgressIndicator(value: _pct > 0 ? _pct / 100 : null, minHeight: 6, borderRadius: BorderRadius.circular(6)),
+              const SizedBox(height: 8),
+              Text('$_stage${_pct > 0 ? ' · $_pct%' : ''}', style: const TextStyle(fontSize: 12.5)),
+              const SizedBox(height: 10),
+              Align(alignment: Alignment.centerLeft, child: _pill('ရပ်မယ်', Icons.stop_circle_outlined, _stop)),
+            ]),
+          ),
+        ] else
+          GradientButton(label: 'သီချင်း video ထုတ်မယ်', icon: Icons.movie_creation_outlined, onPressed: _make),
+        if (_out != null && !_busy) ...[
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 52,
+            child: FilledButton.tonalIcon(
+              style: FilledButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18))),
+              onPressed: _saving ? null : _toPhone,
+              icon: const Icon(Icons.phone_android, size: 20),
+              label: Text(_saving ? 'ယူနေတယ် …' : 'ဖုန်းထဲ (Gallery) ယူမယ်'),
+            ),
+          ),
+        ],
+        if (_saving) const Padding(padding: EdgeInsets.only(top: 8), child: LinearProgressIndicator()),
+        const SizedBox(height: 18),
+        _card('⑤ Upload text', Icons.upload_outlined, [
+          const Text('Title / Tags / Description / Thumbnail ideas — ကိုယ်ပိုင်ပြင်သုံးပါ (view / ဝင်ငွေ မကတိပြုဘူး)', style: TextStyle(fontSize: 12, color: DfColors.muted)),
+          const SizedBox(height: 10),
+          _promptPreview('${seo.titles.join('\n')}\n\n${seo.tags}'),
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            _pill('Titles + Tags', Icons.copy, () => _copy('${seo.titles.join('\n')}\n\n${seo.tags}', 'Title / Tags')),
+            _pill('Description', Icons.notes, () => _copy(seo.description, 'Description')),
+          ]),
+          if (seo.thumbs.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            const Text('Thumbnail prompts (စာ မပါဘူး — စာကို ပုံရပြီးမှ Editor မှာ ထည့်)', style: TextStyle(fontSize: 12, color: DfColors.muted)),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final t in seo.thumbs) _pill(t.concept, Icons.image_outlined, () => _copy('${t.prompt}\n\nAdd afterwards in an editor: "${t.overlay}"', 'Thumbnail prompt')),
+            ]),
           ],
+        ]),
+        Container(
+          decoration: BoxDecoration(color: DfColors.surface.withValues(alpha: 0.78), borderRadius: BorderRadius.circular(16), border: Border.all(color: DfColors.line)),
+          clipBehavior: Clip.antiAlias,
+          child: Theme(
+            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+            child: ExpansionTile(
+              leading: const Icon(Icons.checklist_rtl, color: DfColors.accent),
+              title: const Text('Upload မတင်ခင် စစ်ရန်စာရင်း', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+              childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+              expandedCrossAxisAlignment: CrossAxisAlignment.start,
+              children: [for (final c in nurseryChecklist) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('• $c', style: const TextStyle(fontSize: 12.5)))],
+            ),
+          ),
         ),
       ],
     );
