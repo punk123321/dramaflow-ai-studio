@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/srt.dart';
 import '../core/te_frames.dart';
@@ -10,11 +11,12 @@ import '../core/timeline.dart';
 import '../core/timeline_window.dart';
 import '../core/transformative_plan.dart';
 
-/// Multi-track timeline on the ORIGINAL video's time: ruler, the video pieces
-/// that are kept, subtitles, and one block per effect (overlapping effects
-/// sit on separate rows). Tap or drag the ruler to move the playhead, tap a
-/// block to select it. It only shows and selects; values are edited in the
-/// panel under the preview.
+/// Multi-track timeline on the ORIGINAL video's time with Concat-inspired
+/// smoothness:
+/// - Inertial fling horizontal scrolling
+/// - Two-finger pinch-to-zoom anchored at focal point
+/// - Magnetic snapping (playhead, clip/piece edges, subtitle edges, effect edges)
+/// - Visual snap guide line + Haptic feedback on snap/select/trim
 class TeTimeline extends StatefulWidget {
   const TeTimeline({
     super.key,
@@ -51,20 +53,88 @@ class TeTimeline extends StatefulWidget {
 class _TeTimelineState extends State<TeTimeline> {
   final _sc = ScrollController();
   double _pps = 30; // pixels per second
+  static const _minPps = 8.0;
+  static const _maxPps = 180.0;
 
-  // Only the subtitle blocks near the visible part are built. The window is one
-  // screen wide on each side; scrolling more than half a screen redraws it.
   double _viewW = 360;
   double _winOffset = 0;
 
   static const _ruler = 22.0;
   static const _minLenMs = 200;
-  static const _handle = 22.0;
+  static const _handle = 24.0;
+  static const _row = 28.0;
+  static const _snapThresholdPx = 10.0;
 
   // State of an edge drag.
   int _dragS = 0;
   int _dragE = 0;
   double _acc = 0;
+  int? _activeSnapMs;
+  int? _lastHapticSnapMs;
+
+  // State of pinch-to-zoom.
+  double _pinchBasePps = 30;
+  double _pinchAnchorTimeSec = 0;
+  double _pinchFocalLocalX = 0;
+
+  /// Collect all magnetic snap targets (ms), excluding the currently dragged op's own moving edge.
+  List<int> _snapTargets({String? excludeOpId}) {
+    final targets = <int>{0, widget.durMs, widget.posMs};
+    for (final p in widget.pieces) {
+      targets.add(p.startMs);
+      targets.add(p.endMs);
+    }
+    for (final o in widget.ops) {
+      if (o.id == excludeOpId) continue;
+      targets.add(o.startMs);
+      targets.add(o.endMs);
+    }
+    // Include visible subtitles as snap targets
+    final subFrom = ((_winOffset - _viewW) / _pps * 1000).floor();
+    final subTo = ((_winOffset + 2 * _viewW) / _pps * 1000).ceil();
+    for (final s in subsInWindow(widget.subs, subFrom, subTo)) {
+      targets.add(s.startMs);
+      targets.add(s.endMs);
+    }
+    return targets.toList();
+  }
+
+  /// Snap `rawMs` to the nearest target if within `_snapThresholdPx`.
+  int _applySnap(int rawMs, {String? excludeOpId}) {
+    final thresholdMs = (_snapThresholdPx / _pps * 1000).round();
+    int? best;
+    int bestDist = thresholdMs + 1;
+    for (final t in _snapTargets(excludeOpId: excludeOpId)) {
+      final d = (rawMs - t).abs();
+      if (d <= thresholdMs && d < bestDist) {
+        bestDist = d;
+        best = t;
+      }
+    }
+    if (best != null) {
+      if (_lastHapticSnapMs != best) {
+        HapticFeedback.selectionClick();
+        _lastHapticSnapMs = best;
+      }
+      if (_activeSnapMs != best) {
+        setState(() => _activeSnapMs = best);
+      }
+      return best;
+    } else {
+      _lastHapticSnapMs = null;
+      if (_activeSnapMs != null) {
+        setState(() => _activeSnapMs = null);
+      }
+      return rawMs;
+    }
+  }
+
+  void _clearSnap() {
+    _lastHapticSnapMs = null;
+    if (_activeSnapMs != null) {
+      setState(() => _activeSnapMs = null);
+    }
+  }
 
   void _edge(TransformOp o, bool left, double dx, bool save) {
     final cb = widget.onResize;
@@ -75,9 +145,16 @@ class _TeTimelineState extends State<TeTimeline> {
     var s = _dragS;
     var e = _dragE;
     if (left) {
-      s = (_dragS + dMs).clamp(0, _dragE - _minLenMs);
+      final rawS = (_dragS + dMs).clamp(0, _dragE - _minLenMs);
+      s = save ? rawS : _applySnap(rawS, excludeOpId: o.id).clamp(0, _dragE - _minLenMs);
     } else {
-      e = (_dragE + dMs).clamp(_dragS + _minLenMs, math.max(dur, _dragS + _minLenMs));
+      final maxEnd = math.max(dur, _dragS + _minLenMs);
+      final rawE = (_dragE + dMs).clamp(_dragS + _minLenMs, maxEnd);
+      e = save ? rawE : _applySnap(rawE, excludeOpId: o.id).clamp(_dragS + _minLenMs, maxEnd);
+    }
+    if (save) {
+      _clearSnap();
+      HapticFeedback.lightImpact();
     }
     cb(o, s, e, save);
   }
@@ -98,21 +175,26 @@ class _TeTimelineState extends State<TeTimeline> {
               _dragS = o.startMs;
               _dragE = o.endMs;
               _acc = 0;
+              HapticFeedback.lightImpact();
             },
             onHorizontalDragUpdate: (d) => _edge(o, left, d.delta.dx, false),
             onHorizontalDragEnd: (_) => _edge(o, left, 0, true),
+            onHorizontalDragCancel: _clearSnap,
             child: Center(
               child: Container(
-                width: 6,
-                height: _row - 10,
-                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(3), boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 3)]),
+                width: 7,
+                height: _row - 8,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(3.5),
+                  boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 4)],
+                ),
               ),
             ),
           ),
         );
     return [grip(true), grip(false)];
   }
-  static const _row = 28.0;
 
   @override
   void initState() {
@@ -144,11 +226,44 @@ class _TeTimelineState extends State<TeTimeline> {
     final x = widget.posMs / 1000 * _pps;
     final vp = _sc.position.viewportDimension;
     if (x < _sc.offset || x > _sc.offset + vp - 30) {
-      _sc.jumpTo((x - 40).clamp(0.0, _sc.position.maxScrollExtent).toDouble());
+      final target = (x - 40).clamp(0.0, _sc.position.maxScrollExtent).toDouble();
+      _sc.animateTo(
+        target,
+        duration: const Duration(milliseconds: 160),
+        curve: Curves.easeOutCubic,
+      );
     }
   }
 
-  void _seekX(double x) => widget.onSeek((x / _pps * 1000).round().clamp(0, widget.durMs).toInt());
+  void _seekX(double x, {bool snap = false}) {
+    var ms = (x / _pps * 1000).round().clamp(0, widget.durMs).toInt();
+    if (snap) {
+      ms = _applySnap(ms).clamp(0, widget.durMs).toInt();
+    }
+    widget.onSeek(ms);
+  }
+
+  void _zoomByFactor(double factor, {double? focalViewportX}) {
+    final oldPps = _pps;
+    final newPps = (oldPps * factor).clamp(_minPps, _maxPps);
+    if ((newPps - oldPps).abs() < 0.01) return;
+
+    final anchorVpX = focalViewportX ?? (_viewW * 0.5);
+    final oldOffset = _sc.hasClients ? _sc.offset : 0.0;
+    final anchorTimeSec = (oldOffset + anchorVpX) / oldPps;
+
+    setState(() => _pps = newPps);
+
+    if (_sc.hasClients) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_sc.hasClients) return;
+        final newOffset = (anchorTimeSec * newPps - anchorVpX)
+            .clamp(0.0, _sc.position.maxScrollExtent)
+            .toDouble();
+        _sc.jumpTo(newOffset);
+      });
+    }
+  }
 
   static Color _color(TransformTool t) => switch (t) {
         TransformTool.motionGraphics => const Color(0xFFFF9F43),
@@ -221,7 +336,17 @@ class _TeTimelineState extends State<TeTimeline> {
     return 600;
   }
 
-  Widget _block({required double left, required double width, required double top, required Color color, required String label, VoidCallback? onTap, bool selected = false, double opacity = 1, Color textColor = Colors.white}) {
+  Widget _block({
+    required double left,
+    required double width,
+    required double top,
+    required Color color,
+    required String label,
+    VoidCallback? onTap,
+    bool selected = false,
+    double opacity = 1,
+    Color textColor = Colors.white,
+  }) {
     return Positioned(
       left: left,
       top: top,
@@ -230,20 +355,25 @@ class _TeTimelineState extends State<TeTimeline> {
       child: IgnorePointer(
         ignoring: onTap == null,
         child: GestureDetector(
-        onTap: onTap,
-        child: Opacity(
-          opacity: opacity,
-          child: Container(
-            alignment: Alignment.centerLeft,
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            decoration: BoxDecoration(
-              color: color,
-              borderRadius: BorderRadius.circular(6),
-              border: selected ? Border.all(color: Colors.white, width: 2) : null,
+          onTap: onTap,
+          child: Opacity(
+            opacity: opacity,
+            child: Container(
+              alignment: Alignment.centerLeft,
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(6),
+                border: selected ? Border.all(color: Colors.white, width: 2) : null,
+              ),
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.clip,
+                style: TextStyle(fontSize: 11, color: textColor, fontWeight: FontWeight.w600),
+              ),
             ),
-            child: Text(label, maxLines: 1, overflow: TextOverflow.clip, style: TextStyle(fontSize: 11, color: textColor, fontWeight: FontWeight.w600)),
           ),
-        ),
         ),
       ),
     );
@@ -272,8 +402,24 @@ class _TeTimelineState extends State<TeTimeline> {
           child: Row(children: [
             const Text('Timeline', style: TextStyle(fontWeight: FontWeight.w600, color: DfColors.accent)),
             const Spacer(),
-            IconButton(visualDensity: VisualDensity.compact, tooltip: 'ချုံ့', icon: const Icon(Icons.zoom_out, size: 20), onPressed: () => setState(() => _pps = math.max(8, _pps / 1.5))),
-            IconButton(visualDensity: VisualDensity.compact, tooltip: 'ချဲ့', icon: const Icon(Icons.zoom_in, size: 20), onPressed: () => setState(() => _pps = math.min(160, _pps * 1.5))),
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              tooltip: 'ချုံ့',
+              icon: const Icon(Icons.zoom_out, size: 20),
+              onPressed: () {
+                HapticFeedback.selectionClick();
+                _zoomByFactor(1 / 1.5);
+              },
+            ),
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              tooltip: 'ချဲ့',
+              icon: const Icon(Icons.zoom_in, size: 20),
+              onPressed: () {
+                HapticFeedback.selectionClick();
+                _zoomByFactor(1.5);
+              },
+            ),
           ]),
         ),
         LayoutBuilder(builder: (ctx, bc) {
@@ -282,90 +428,157 @@ class _TeTimelineState extends State<TeTimeline> {
           _winOffset = _sc.hasClients ? _sc.offset : 0;
           final subFrom = ((_winOffset - _viewW) / _pps * 1000).floor();
           final subTo = ((_winOffset + 2 * _viewW) / _pps * 1000).ceil();
-          return SizedBox(
-            height: height,
-            child: SingleChildScrollView(
-              controller: _sc,
-              scrollDirection: Axis.horizontal,
-              child: SizedBox(
-                width: width,
-                height: height,
-                child: Stack(children: [
-                  // Tap on an empty place moves the playhead.
-                  Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTapDown: (d) => _seekX(d.localPosition.dx))),
-                  // Ruler: tap or drag.
-                  Positioned(
-                    left: 0,
-                    top: 0,
-                    width: width,
-                    height: _ruler,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTapDown: (d) => _seekX(d.localPosition.dx),
-                      onHorizontalDragUpdate: (d) => _seekX(d.localPosition.dx),
-                      child: Stack(children: [
-                        for (var s = 0; s <= secs; s += step)
-                          Positioned(
-                            left: s * _pps + 3,
-                            top: 3,
-                            child: Text('${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}', style: const TextStyle(fontSize: 10, color: DfColors.muted)),
+
+          return GestureDetector(
+            // Two-finger pinch-to-zoom anchored at finger midpoint
+            onScaleStart: (d) {
+              if (d.pointerCount >= 2) {
+                _pinchBasePps = _pps;
+                _pinchFocalLocalX = d.localFocalPoint.dx;
+                final curOff = _sc.hasClients ? _sc.offset : 0.0;
+                _pinchAnchorTimeSec = (curOff + _pinchFocalLocalX) / _pps;
+              }
+            },
+            onScaleUpdate: (d) {
+              if (d.pointerCount >= 2 && (d.scale - 1.0).abs() > 0.01) {
+                final newPps = (_pinchBasePps * d.scale).clamp(_minPps, _maxPps);
+                if ((newPps - _pps).abs() > 0.2) {
+                  setState(() => _pps = newPps);
+                  if (_sc.hasClients) {
+                    final targetOff = (_pinchAnchorTimeSec * newPps - _pinchFocalLocalX)
+                        .clamp(0.0, _sc.position.maxScrollExtent)
+                        .toDouble();
+                    _sc.jumpTo(targetOff);
+                  }
+                }
+              }
+            },
+            child: SizedBox(
+              height: height,
+              child: SingleChildScrollView(
+                controller: _sc,
+                scrollDirection: Axis.horizontal,
+                // Smooth inertial fling scroll physics
+                physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+                child: SizedBox(
+                  width: width,
+                  height: height,
+                  child: Stack(children: [
+                    // Tap on an empty place moves the playhead.
+                    Positioned.fill(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapDown: (d) {
+                          HapticFeedback.selectionClick();
+                          _seekX(d.localPosition.dx);
+                        },
+                      ),
+                    ),
+                    // Ruler: tap or drag with magnetic snapping.
+                    Positioned(
+                      left: 0,
+                      top: 0,
+                      width: width,
+                      height: _ruler,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapDown: (d) {
+                          HapticFeedback.selectionClick();
+                          _seekX(d.localPosition.dx, snap: true);
+                        },
+                        onHorizontalDragUpdate: (d) => _seekX(d.localPosition.dx, snap: true),
+                        onHorizontalDragEnd: (_) => _clearSnap(),
+                        onHorizontalDragCancel: _clearSnap,
+                        child: Stack(children: [
+                          for (var s = 0; s <= secs; s += step)
+                            Positioned(
+                              left: s * _pps + 3,
+                              top: 3,
+                              child: Text(
+                                '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}',
+                                style: const TextStyle(fontSize: 10, color: DfColors.muted),
+                              ),
+                            ),
+                          for (var s = 0; s <= secs; s += step)
+                            Positioned(left: s * _pps, top: 14, width: 1, height: 8, child: const ColoredBox(color: DfColors.line)),
+                        ]),
+                      ),
+                    ),
+                    // Video track: the pieces that are kept.
+                    Positioned(
+                      left: 0,
+                      top: _ruler + 2,
+                      width: secs * _pps,
+                      height: _row - 4,
+                      child: DecoratedBox(decoration: BoxDecoration(color: DfColors.raise, borderRadius: BorderRadius.circular(6))),
+                    ),
+                    if (widget.pieces.isEmpty)
+                      _block(left: 0, width: secs * _pps, top: _ruler + 2, color: const Color(0xFF2E6F8E), label: 'Video')
+                    else
+                      for (var i = 0; i < widget.pieces.length; i++)
+                        if (!widget.pieces[i].freeze)
+                          _block(
+                            left: widget.pieces[i].startMs / 1000 * _pps,
+                            width: math.max(4, (widget.pieces[i].endMs - widget.pieces[i].startMs) / 1000 * _pps),
+                            top: _ruler + 2,
+                            color: const Color(0xFF2E6F8E),
+                            label: 'Video ${i + 1}',
                           ),
-                        for (var s = 0; s <= secs; s += step)
-                          Positioned(left: s * _pps, top: 14, width: 1, height: 8, child: const ColoredBox(color: DfColors.line)),
-                      ]),
-                    ),
-                  ),
-                  // Video track: the pieces that are kept.
-                  Positioned(left: 0, top: _ruler + 2, width: secs * _pps, height: _row - 4, child: DecoratedBox(decoration: BoxDecoration(color: DfColors.raise, borderRadius: BorderRadius.circular(6)))),
-                  if (widget.pieces.isEmpty)
-                    _block(left: 0, width: secs * _pps, top: _ruler + 2, color: const Color(0xFF2E6F8E), label: 'Video')
-                  else
-                    for (var i = 0; i < widget.pieces.length; i++)
-                      if (!widget.pieces[i].freeze)
-                        _block(
-                          left: widget.pieces[i].startMs / 1000 * _pps,
-                          width: math.max(4, (widget.pieces[i].endMs - widget.pieces[i].startMs) / 1000 * _pps),
-                          top: _ruler + 2,
-                          color: const Color(0xFF2E6F8E),
-                          label: 'Video ${i + 1}',
+                    // Subtitle track.
+                    for (final e in subsInWindow(widget.subs, subFrom, subTo))
+                      _block(
+                        left: e.startMs / 1000 * _pps,
+                        width: math.max(4, (e.endMs - e.startMs) / 1000 * _pps),
+                        top: _ruler + _row + 2,
+                        color: const Color(0xFF5B3BE0),
+                        label: e.text.replaceAll('\n', ' '),
+                      ),
+                    // Effect rows.
+                    for (final o in widget.ops)
+                      _block(
+                        left: o.startMs / 1000 * _pps,
+                        width: math.max(30, (o.endMs - o.startMs) / 1000 * _pps),
+                        top: base + (lanes.lane[o.id] ?? 0) * _row + 2,
+                        color: _color(o.tool),
+                        label: _short(o),
+                        selected: widget.selectedId == o.id,
+                        opacity: o.status == OpStatus.approved ? 1 : (o.status == OpStatus.proposed ? 0.6 : 0.3),
+                        textColor: o.tool == TransformTool.colorGrade ? Colors.black : Colors.white,
+                        onTap: () {
+                          HapticFeedback.lightImpact();
+                          widget.onSelect(o.id);
+                          widget.onSeek(o.startMs);
+                        },
+                      ),
+                    // Edge grips of the selected effect.
+                    for (final o in widget.ops)
+                      if (widget.selectedId == o.id) ..._grips(o, base + (lanes.lane[o.id] ?? 0) * _row + 2),
+                    // Active magnetic snap guide line.
+                    if (_activeSnapMs != null)
+                      Positioned(
+                        left: _activeSnapMs! / 1000 * _pps - 1,
+                        top: 0,
+                        bottom: 0,
+                        width: 2,
+                        child: IgnorePointer(
+                          child: Container(
+                            decoration: const BoxDecoration(
+                              color: Color(0xFF00E5FF),
+                              boxShadow: [BoxShadow(color: Color(0x8800E5FF), blurRadius: 6)],
+                            ),
+                          ),
                         ),
-                  // Subtitle track.
-                  for (final e in subsInWindow(widget.subs, subFrom, subTo))
-                    _block(
-                      left: e.startMs / 1000 * _pps,
-                      width: math.max(4, (e.endMs - e.startMs) / 1000 * _pps),
-                      top: _ruler + _row + 2,
-                      color: const Color(0xFF5B3BE0),
-                      label: e.text.replaceAll('\n', ' '),
+                      ),
+                    // Playhead.
+                    Positioned(
+                      left: widget.posMs / 1000 * _pps - 1,
+                      top: 0,
+                      bottom: 0,
+                      width: 2,
+                      child: const IgnorePointer(child: ColoredBox(color: Colors.white)),
                     ),
-                  // Effect rows.
-                  for (final o in widget.ops)
-                    _block(
-                      left: o.startMs / 1000 * _pps,
-                      width: math.max(30, (o.endMs - o.startMs) / 1000 * _pps),
-                      top: base + (lanes.lane[o.id] ?? 0) * _row + 2,
-                      color: _color(o.tool),
-                      label: _short(o),
-                      selected: widget.selectedId == o.id,
-                      opacity: o.status == OpStatus.approved ? 1 : (o.status == OpStatus.proposed ? 0.6 : 0.3),
-                      textColor: o.tool == TransformTool.colorGrade ? Colors.black : Colors.white,
-                      onTap: () {
-                        widget.onSelect(o.id);
-                        widget.onSeek(o.startMs);
-                      },
-                    ),
-                  // Edge grips of the selected effect.
-                  for (final o in widget.ops)
-                    if (widget.selectedId == o.id) ..._grips(o, base + (lanes.lane[o.id] ?? 0) * _row + 2),
-                  // Playhead.
-                  Positioned(
-                    left: widget.posMs / 1000 * _pps - 1,
-                    top: 0,
-                    bottom: 0,
-                    width: 2,
-                    child: const IgnorePointer(child: ColoredBox(color: Colors.white)),
-                  ),
-                ]),
+                  ]),
+                ),
               ),
             ),
           );

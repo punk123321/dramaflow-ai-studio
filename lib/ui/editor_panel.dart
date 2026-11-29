@@ -30,6 +30,8 @@ import 'te_dialogs.dart';
 import 'te_fullscreen.dart';
 import 'te_inline_editor.dart';
 import 'te_ops_section.dart';
+import 'te_preview_overlay.dart';
+import 'te_concat_effects.dart';
 import 'te_shapes.dart';
 import 'te_timeline.dart';
 import 'widgets.dart';
@@ -918,6 +920,24 @@ class _EditorPanelState extends State<EditorPanel> {
           onResize: (o, s, e, save) => _changeOp(o.copyWith(startMs: s, endMs: e), save),
         ),
         if (_selected case final o?)
+          TeConcatEffectsBar(
+            selectedOp: o,
+            onApplyPreset: (presetId, patch) {
+              _changeOp(o.copyWith(params: {...o.params, ...patch, 'preset': presetId}), true);
+            },
+            onIntensityChanged: (op, pct, save) {
+              final factor = (pct.abs() / 100.0).clamp(0.0, 1.0);
+              final updated = {...op.params, 'intensity': pct.round()};
+              if (updated.containsKey('strength')) {
+                updated['strength'] = double.parse((factor * 35.0).toStringAsFixed(1));
+              }
+              if (updated.containsKey('size')) {
+                updated['size'] = double.parse((0.04 + factor * 0.16).toStringAsFixed(3));
+              }
+              _changeOp(op.copyWith(params: updated), save);
+            },
+          ),
+        if (_selected case final o?)
           TeInlineEditor(
             key: ValueKey(o.id),
             op: o,
@@ -1142,6 +1162,7 @@ class _EditorPanelState extends State<EditorPanel> {
     // Crop is edited by pinching/dragging the preview itself, but only while
     // the playhead is inside that effect (that is when the crop is visible).
     final cropEdit = (sel != null && sel.tool == TransformTool.cropReframe && opsAt([sel], _posMs).isNotEmpty) ? sel : null;
+    final motionEdit = (sel != null && sel.tool == TransformTool.motionGraphics && opsAt([sel], _posMs).isNotEmpty) ? sel : null;
     final sub = _currentSubtitle;
     final dur = c.value.duration.inMilliseconds > 0 ? c.value.duration.inMilliseconds : _sourceMs;
     final pos = _posMs < 0 ? 0 : (dur > 0 && _posMs > dur ? dur : _posMs);
@@ -1198,6 +1219,34 @@ class _EditorPanelState extends State<EditorPanel> {
                     ),
                   if (cutting) const ColoredBox(color: Color(0x99000000)),
                   for (final m in motions) _motionOverlay(m, w, h),
+                  if (motionEdit != null)
+                    Positioned.fill(
+                      child: TePreviewOverlay(
+                        transform: OverlayTransform(
+                          x: (motionEdit.params['x'] is num ? (motionEdit.params['x'] as num).toDouble() : 0.5).clamp(0.05, 0.95),
+                          y: (motionEdit.params['y'] is num ? (motionEdit.params['y'] as num).toDouble() : 0.5).clamp(0.05, 0.95),
+                          scale: ((motionEdit.params['size'] is num ? (motionEdit.params['size'] as num).toDouble() : 0.08) / 0.08).clamp(0.25, 4.0),
+                          rotationDeg: motionEdit.params['angle'] is num ? (motionEdit.params['angle'] as num).toDouble() : 0.0,
+                        ),
+                        label: motionEdit.params['text'] is String && (motionEdit.params['text'] as String).isNotEmpty
+                            ? motionEdit.params['text'] as String
+                            : (motionEdit.params['kind'] is String ? motionEdit.params['kind'] as String : 'Overlay'),
+                        onChanged: (next, save) {
+                          double r3(double v) => double.parse(v.toStringAsFixed(3));
+                          final newSize = r3((0.08 * next.scale).clamp(0.02, 0.45));
+                          _changeOp(
+                            motionEdit.copyWith(params: {
+                              ...motionEdit.params,
+                              'x': r3(next.x),
+                              'y': r3(next.y),
+                              'size': newSize,
+                              'angle': r3(next.rotationDeg),
+                            }),
+                            save,
+                          );
+                        },
+                      ),
+                    ),
                   if (sub != null && _tl.burnSubtitles)
                     Align(
                       alignment: _tl.style.top ? Alignment.topCenter : Alignment.bottomCenter,
