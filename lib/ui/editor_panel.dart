@@ -1440,7 +1440,17 @@ class _EditorPanelState extends State<EditorPanel> {
                       _concatActionItem('Speed', Icons.speed_rounded, () => _quickAdd(TransformTool.speedChange)),
                       _concatActionItem('Delete', Icons.delete_outline_rounded, () => _setPlan(_plan.removeOp(sel.id))),
                       _concatActionItem('Duplicate', Icons.copy_rounded, () {
-                        final dup = sel.copyWith(id: DateTime.now().microsecondsSinceEpoch.toString());
+                        final dup = TransformOp(
+                          id: DateTime.now().microsecondsSinceEpoch.toString(),
+                          tool: sel.tool,
+                          startMs: sel.startMs,
+                          endMs: sel.endMs,
+                          note: sel.note,
+                          params: {...sel.params},
+                          status: sel.status,
+                          source: sel.source,
+                          extra: sel.extra,
+                        );
                         _setPlan(_plan.copyWith(ops: [..._plan.ops, dup]));
                       }),
                       _concatNavItem('effects', 'Effects', Icons.auto_awesome_outlined),
@@ -1926,44 +1936,6 @@ class _EditorPanelState extends State<EditorPanel> {
         _concatChipBtn('Vignette', Icons.vignette_rounded, () => _quickAdd(mg, kind: 'vignette')),
         _concatChipBtn('Tint', Icons.invert_colors_rounded, () => _quickAdd(mg, kind: 'tint')),
       ]);
-    }
-
-    if (false) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TeConcatEffectsBar(
-            selectedOp: sel,
-            onApplyPreset: (presetId, patch) {
-              if (sel != null) {
-                _changeOp(sel.copyWith(params: {...sel.params, ...patch, 'preset': presetId}), true);
-              } else {
-                _quickAdd(mg, kind: 'tint', extra: {...patch, 'preset': presetId});
-              }
-            },
-            onIntensityChanged: (op, pct, save) {
-              final factor = (pct.abs() / 100.0).clamp(0.0, 1.0);
-              final updated = {...op.params, 'intensity': pct.round()};
-              if (updated.containsKey('strength')) {
-                updated['strength'] = double.parse((5.0 + factor * 50.0).clamp(5.0, 60.0).toStringAsFixed(1));
-              }
-              if (updated.containsKey('size')) {
-                updated['size'] = double.parse((0.04 + factor * 0.45).clamp(0.03, 0.95).toStringAsFixed(3));
-              }
-              _changeOp(op.copyWith(params: updated), save);
-            },
-          ),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            _concatChipBtn('Filter', Icons.brightness_6, () => _quickAdd(TransformTool.colorGrade)),
-            _concatChipBtn('Blur', Icons.blur_on, () => _quickAdd(TransformTool.blur)),
-            _concatChipBtn('Fade in', Icons.vertical_align_bottom, () => _quickAdd(mg, kind: 'fadein')),
-            _concatChipBtn('Fade out', Icons.vertical_align_top, () => _quickAdd(mg, kind: 'fadeout')),
-            _concatChipBtn('Flash', Icons.flash_on, () => _quickAdd(mg, kind: 'flash')),
-            _concatChipBtn('Vignette', Icons.vignette, () => _quickAdd(mg, kind: 'vignette')),
-            _concatChipBtn('Bars', Icons.movie_outlined, () => _quickAdd(mg, kind: 'bars')),
-          ]),
-        ],
-      );
     }
 
     if (_concatTab == 'edit') {
