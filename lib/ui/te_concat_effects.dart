@@ -226,9 +226,15 @@ class TeConcatEffectsBar extends StatefulWidget {
 class _TeConcatEffectsBarState extends State<TeConcatEffectsBar> {
   static const _tabs = ['All', 'Effects', 'Transitions', 'Filters', 'Audio FX'];
   late String _selectedTab = _tabs.contains(widget.initialTab) ? widget.initialTab : 'All';
-  String _activeId = 'concat.beat-pulse';
-  String _activeName = 'Beat Pulse';
+  String _activeId = '';
+  String _activeName = '';
   double _intensityPct = 50.0;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncFromOp();
+  }
 
   @override
   void didUpdateWidget(covariant TeConcatEffectsBar oldWidget) {
@@ -236,6 +242,27 @@ class _TeConcatEffectsBarState extends State<TeConcatEffectsBar> {
     if (oldWidget.initialTab != widget.initialTab && _tabs.contains(widget.initialTab)) {
       _selectedTab = widget.initialTab;
     }
+    // A different clip was selected: show ITS effect and strength, not the last pick of the previous one.
+    if (oldWidget.selectedOp?.id != widget.selectedOp?.id) _syncFromOp();
+  }
+
+  /// Shows what the selected clip already has (`concatId`, `intensity`); nothing is ticked when it has none.
+  void _syncFromOp() {
+    final p = widget.selectedOp?.params;
+    final id = p?['concatId'];
+    final pct = p?['intensity'];
+    ConcatEffectItem? found;
+    if (id is String) {
+      for (final it in ConcatEffectsCatalogue.byTab('All')) {
+        if (it.id == id) {
+          found = it;
+          break;
+        }
+      }
+    }
+    _activeId = found?.id ?? '';
+    _activeName = found?.name ?? '';
+    if (pct is num) _intensityPct = pct.toDouble().clamp(-100.0, 100.0);
   }
 
   Map<String, Object?> _buildPatch(String id, String kind, double pct) {
@@ -788,8 +815,10 @@ class _CenterZeroSlider extends StatelessWidget {
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapDown: (d) => _updateFromDx(d.localPosition.dx, w),
+          onTapUp: (_) => onChangeEnd(value), // a plain tap is saved too, not only a drag
           onHorizontalDragUpdate: (d) => _updateFromDx(d.localPosition.dx, w),
           onHorizontalDragEnd: (_) => onChangeEnd(value),
+          onHorizontalDragCancel: () => onChangeEnd(value),
           child: Stack(
             alignment: Alignment.centerLeft,
             children: [

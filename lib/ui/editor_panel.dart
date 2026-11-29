@@ -930,24 +930,6 @@ class _EditorPanelState extends State<EditorPanel> {
           onResize: (o, s, e, save) => _changeOp(o.copyWith(startMs: s, endMs: e), save),
         ),
         if (_selected case final o?)
-          TeConcatEffectsBar(
-            selectedOp: o,
-            onApplyPreset: (presetId, patch) {
-              _changeOp(o.copyWith(params: {...o.params, ...patch, 'preset': presetId}), true);
-            },
-            onIntensityChanged: (op, pct, save) {
-              final factor = (pct.abs() / 100.0).clamp(0.0, 1.0);
-              final updated = {...op.params, 'intensity': pct.round()};
-              if (updated.containsKey('strength')) {
-                updated['strength'] = double.parse((5.0 + factor * 50.0).clamp(5.0, 60.0).toStringAsFixed(1));
-              }
-              if (updated.containsKey('size')) {
-                updated['size'] = double.parse((0.04 + factor * 0.45).clamp(0.03, 0.95).toStringAsFixed(3));
-              }
-              _changeOp(op.copyWith(params: updated), save);
-            },
-          ),
-        if (_selected case final o?)
           TeInlineEditor(
             key: ValueKey(o.id),
             op: o,
