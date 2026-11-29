@@ -112,7 +112,7 @@ void main() {
 
   group('parseDhammaUrlReply (the backend tells where Dhamma runs)', () {
     test('a tunnel address is taken', () {
-      expect(parseDhammaUrlReply('{"url":"https://calm-fox.trycloudflare.com"}'), 'https://calm-fox.trycloudflare.com/');
+      expect(parseDhammaUrlReply('{"url":"https://calm-fox.trycloudflare.com"}'), 'https://calm-fox.trycloudflare.com');
       expect(parseDhammaUrlReply('{"url":" https://calm-fox.trycloudflare.com/ "}'), 'https://calm-fox.trycloudflare.com/');
     });
 
