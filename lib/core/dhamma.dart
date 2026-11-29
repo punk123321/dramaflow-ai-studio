@@ -117,3 +117,19 @@ const dhammaPageScript = r'''
   } catch (e) {}
 })();
 ''';
+
+/// Reads the reply of the DramaFlow backend's `GET /dhamma/url` (`{"url": "https://….trycloudflare.com"}`): the address of
+/// the Dhamma Studio Hub that runs next to it. Null when the reply is damaged, empty ("not running"), or not a free
+/// Cloudflare tunnel address (only the person's own tunnel is ever taken over from a reply).
+String? parseDhammaUrlReply(String body) {
+  try {
+    final m = jsonDecode(body);
+    final raw = m is Map ? m['url'] : null;
+    if (raw is! String || raw.trim().isEmpty) return null;
+    final u = normalizeServerUrl(raw);
+    if (u == null || !isTunnelUrl(u)) return null;
+    return u;
+  } catch (_) {
+    return null;
+  }
+}

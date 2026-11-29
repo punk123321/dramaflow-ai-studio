@@ -23,9 +23,7 @@ DramaFlow backend (Recap · Link ဆွဲ · Creator Studio · Nursery · Colab
 **သုံးပုံ**
 1. Colab > File > Upload notebook > ဒီဖိုင်ကို ရွေး (GPU runtime ရွေးရင် Whisper / FFmpeg ပိုမြန်တယ်)
 2. Cell တွေကို အစီအစဉ်အတိုင်း **တစ်ခုချင်း run** (Cell 1 → … → Cell 5e Dhamma setup → နောက်ဆုံး Launcher cell)
-3. Launcher က ထုတ်ပေးတဲ့ URL ၂ ခု:
-   - `https://….trycloudflare.com#TOKEN` → DramaFlow app ရဲ့ **Backend ကွက်**
-   - `https://….trycloudflare.com` → DramaFlow app > **Dhamma Studio Hub** ရဲ့ URL ကွက် (📋 နဲ့ paste)
+3. Launcher က ထုတ်ပေးတဲ့ `https://….trycloudflare.com#TOKEN` ကို DramaFlow app ရဲ့ **Backend ကွက်** မှာ ထည့်ပါ။ Dhamma Studio Hub က အဲဒီ Backend ကနေ သူ့ address ကို **အလိုလို ယူတယ်** (ကိုယ်တိုင် paste မလို)။ Launcher က Dhamma address ကိုလည်း ပြပေးမယ် — အလိုလို မရရင်သာ app ထဲ paste လုပ်ပါ။
 4. Colab ရပ်ရင်/ပိတ်ရင် URL နှစ်ခုလုံး ပြောင်းမယ် — Launcher cell ကို ပြန် run ပြီး အသစ်ယူ။ Dhamma မလိုရင် Launcher ထဲ `START_DHAMMA` ကို ပိတ်ပါ။
 
 **သတိ:** GPU တစ်ခုတည်းကို နှစ်ခုလုံး မျှသုံးတယ် — Whisper ကို နှစ်ခုတပြိုင်နက် မ run ပါနဲ့ (memory ပြည့်နိုင်တယ်)။ DramaFlow Studio ဖိုင်တွေက Colab runtime နဲ့အတူ ပျောက်မယ် (Cell 5d နဲ့ Drive သိမ်းလို့ရ)။
@@ -62,6 +60,8 @@ ACCESS_PIN = ""  # @param {type:"string"}
 for pat in ("uvicorn main:app", "uvicorn server:app", "cloudflared tunnel"):
     subprocess.run(["pkill", "-f", pat], stderr=subprocess.DEVNULL)
 time.sleep(1)
+DHAMMA_URL_FILE = Path("/tmp/dhamma_url.txt")  # the DramaFlow server hands this address to the app (GET /dhamma/url)
+DHAMMA_URL_FILE.unlink(missing_ok=True)
 
 
 def open_tunnel(port):
@@ -112,13 +112,15 @@ if START_DHAMMA:
 print("Public URL တွေ ခဏစောင့်ပါ ...")
 df_tunnel, df_url = open_tunnel(8000)
 dh_tunnel, dh_url = open_tunnel(7860) if dh_server else (None, None)
+if dh_url:
+    DHAMMA_URL_FILE.write_text(dh_url, encoding="utf-8")
 
 print("\\n" + "=" * 70)
 print("1) DramaFlow app ရဲ့ Backend ကွက်မှာ ဒီတစ်ကြောင်းလုံး ကူးထည့်ပါ:")
 print(f"{df_url}#{TOKEN}" if df_url else "(URL မရဘူး — cell ကို ပြန် run ပါ)")
 if dh_server:
-    print("\\n2) DramaFlow app > Dhamma Studio Hub > URL ကွက်မှာ ထည့်ပါ (📋 နှိပ်ရင် paste):")
-    print(dh_url or "(URL မရဘူး — cell ကို ပြန် run ပါ)")
+    print("\\n2) Dhamma Studio Hub: ဘာမှ ထည့်စရာ မလိုဘူး — app က အပေါ်က Backend ကနေ ဒီ address ကို အလိုလို ယူမယ်။")
+    print("   (မရရင် app ထဲ Dhamma Studio Hub မှာ ဒီ address ကို paste လုပ်ပါ):", dh_url or "(URL မရဘူး — cell ကို ပြန် run ပါ)")
     if ACCESS_PIN.strip():
         print("   PIN ကို page ထဲမှာ ထည့်ရမယ်။")
 print("=" * 70)

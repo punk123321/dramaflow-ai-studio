@@ -9,8 +9,10 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import '../core/dhamma.dart';
 import '../core/theme.dart';
 import '../data/handoff_repo.dart';
+import '../data/news_video_repo.dart';
 import '../platform/audio_channel.dart';
 import '../platform/dhamma_channel.dart';
+import '../platform/dhamma_url_client.dart';
 import '../platform/handoff_channel.dart';
 
 /// Dhamma Studio Hub Pro: the user's own web app (served from their Colab through a Cloudflare tunnel) shown full screen.
@@ -56,7 +58,19 @@ class _DhammaHubScreenState extends State<DhammaHubScreen> {
     try {
       saved = await _docs.getDoc(_pid, _kind);
     } catch (_) {}
-    final u = saved == null ? null : normalizeServerUrl(saved);
+    var u = saved == null ? null : normalizeServerUrl(saved);
+    // The DramaFlow backend that is already saved for the other modules knows where Dhamma runs (a Colab restart gives a new
+    // address each time): take it from there, and keep the old / pasted one only when the backend cannot say.
+    String? auto;
+    try {
+      auto = await fetchDhammaUrl(await NewsVideoRepo().load());
+    } catch (_) {}
+    if (auto != null && auto != u) {
+      u = auto;
+      try {
+        await _docs.setDoc(_pid, _kind, auto);
+      } catch (_) {}
+    }
     if (!mounted) return;
     setState(() {
       _url = u;
@@ -268,7 +282,7 @@ class _DhammaHubScreenState extends State<DhammaHubScreen> {
         color: DfColors.danger.withValues(alpha: 0.14),
         padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
         child: Row(children: [
-          Expanded(child: Text('ဖွင့်မရဘူး: $_error\nColab က ပိတ်သွားရင် URL အသစ်ထွက်မယ် — Copy ပြီး 📋 နှိပ်ပါ', style: const TextStyle(fontSize: 12.5, color: DfColors.danger))),
+          Expanded(child: Text('ဖွင့်မရဘူး: $_error\nColab က ပိတ်သွားရင် URL အသစ်ထွက်မယ် — Launcher cell ကို ပြန် run ပြီး ဒီစာမျက်နှာကို ပြန်ဖွင့်ပါ (Backend ကနေ အလိုလို ယူမယ်၊ မရရင် Copy ပြီး 📋 နှိပ်ပါ)', style: const TextStyle(fontSize: 12.5, color: DfColors.danger))),
           TextButton(onPressed: _reload, child: const Text('Reload')),
         ]),
       );
@@ -279,7 +293,7 @@ class _DhammaHubScreenState extends State<DhammaHubScreen> {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             const Icon(Icons.self_improvement_rounded, size: 56, color: DfColors.accent),
             const SizedBox(height: 14),
-            const Text('Colab မှာ Dhamma Studio Hub ကို run ပြီး ထွက်လာတဲ့ https://….trycloudflare.com လိပ်စာကို Copy လုပ်ပါ။', textAlign: TextAlign.center),
+            const Text('DramaFlow Backend ကနေ Dhamma လိပ်စာ မရသေးဘူး။ all-in-one Colab notebook ကို run ပြီး Backend ကွက် (Recap/Studio မှာ) ထည့်ထားရင် အလိုလို ရမယ် — ဒါမှမဟုတ် Colab မှာ ထွက်လာတဲ့ https://….trycloudflare.com လိပ်စာကို Copy လုပ်ပါ။', textAlign: TextAlign.center),
             const SizedBox(height: 18),
             FilledButton.icon(onPressed: _paste, icon: const Icon(Icons.content_paste_go_rounded), label: const Text('Clipboard က Paste ပြီး ဖွင့်မယ်')),
           ]),

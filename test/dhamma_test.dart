@@ -110,6 +110,27 @@ void main() {
     });
   });
 
+  group('parseDhammaUrlReply (the backend tells where Dhamma runs)', () {
+    test('a tunnel address is taken', () {
+      expect(parseDhammaUrlReply('{"url":"https://calm-fox.trycloudflare.com"}'), 'https://calm-fox.trycloudflare.com/');
+      expect(parseDhammaUrlReply('{"url":" https://calm-fox.trycloudflare.com/ "}'), 'https://calm-fox.trycloudflare.com/');
+    });
+
+    test('empty (not running), damaged or odd replies give null', () {
+      expect(parseDhammaUrlReply('{"url":""}'), isNull);
+      expect(parseDhammaUrlReply('{}'), isNull);
+      expect(parseDhammaUrlReply('{"url":5}'), isNull);
+      expect(parseDhammaUrlReply('not json'), isNull);
+      expect(parseDhammaUrlReply('[]'), isNull);
+    });
+
+    test('only the free tunnel is taken over, never another host or plain http', () {
+      expect(parseDhammaUrlReply('{"url":"https://evil.com/x"}'), isNull);
+      expect(parseDhammaUrlReply('{"url":"https://evil-trycloudflare.com"}'), isNull);
+      expect(parseDhammaUrlReply('{"url":"http://calm-fox.trycloudflare.com"}'), isNull);
+    });
+  });
+
   test('the page script only remembers the download name (it draws nothing)', () {
     expect(dhammaPageScript, contains('__dfDownloadName'));
     expect(dhammaPageScript, contains('HTMLAnchorElement.prototype.click'));

@@ -187,5 +187,33 @@ class Transcribe(Studio):
             start(op="whisperx", file="ep.mp4")
 
 
+
+class DhammaUrl(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.old = main.DHAMMA_URL_FILE
+        main.DHAMMA_URL_FILE = self.dir / "dhamma_url.txt"
+
+    def tearDown(self):
+        main.DHAMMA_URL_FILE = self.old
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def test_needs_token(self):
+        with self.assertRaises(Exception):
+            main.dhamma_url(x_app_token="wrong")
+
+    def test_not_running_gives_empty(self):
+        self.assertEqual(main.dhamma_url(x_app_token=TOKEN), {"url": ""})
+
+    def test_gives_the_tunnel_address(self):
+        main.DHAMMA_URL_FILE.write_text("https://calm-fox-1.trycloudflare.com\n", encoding="utf-8")
+        self.assertEqual(main.dhamma_url(x_app_token=TOKEN), {"url": "https://calm-fox-1.trycloudflare.com"})
+
+    def test_other_text_is_not_passed_on(self):
+        for bad in ("http://calm-fox.trycloudflare.com", "https://evil.com/x", "https://a.trycloudflare.com.evil.com", "hello"):
+            main.DHAMMA_URL_FILE.write_text(bad, encoding="utf-8")
+            self.assertEqual(main.dhamma_url(x_app_token=TOKEN), {"url": ""}, bad)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -267,6 +267,23 @@ def health():
     return {"status": "ok", "service": "DramaFlow Recap Backend", "features": ["recap", "tts", "ingest", "studio"]}
 
 
+# The all-in-one notebook runs the user's Dhamma Studio Hub next to this server and writes its public address into this
+# file; the app asks for it here, so the person pastes ONE address (this backend's) instead of two.
+DHAMMA_URL_FILE = Path(os.environ.get("DHAMMA_URL_FILE", "/tmp/dhamma_url.txt"))
+
+
+@app.get("/dhamma/url")
+def dhamma_url(x_app_token: Optional[str] = Header(default=None)):
+    _auth(x_app_token)
+    try:
+        url = DHAMMA_URL_FILE.read_text(encoding="utf-8").strip()
+    except OSError:
+        url = ""
+    if not re.fullmatch(r"https://[a-zA-Z0-9-]+\.trycloudflare\.com/?", url):
+        url = ""  # nothing, or not a tunnel address: say "not running" instead of passing odd text on
+    return {"url": url}
+
+
 @app.post("/recap/jobs")
 def create_job(req: RecapRequest, x_app_token: Optional[str] = Header(default=None)):
     _auth(x_app_token)
