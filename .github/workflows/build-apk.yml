@@ -68,6 +68,17 @@ jobs:
           EOF2
 
       - run: flutter pub get
+
+      # flutter_inappwebview_android (Dhamma Studio Hub) still asks Gradle for the old
+      # 'proguard-android.txt', which the newest Android Gradle Plugin refuses. The optimized file is
+      # the one it wants. Only that one plugin file is edited; nothing in the repo changes.
+      - name: Patch the WebView plugin's proguard default
+        run: |
+          for f in "$HOME"/.pub-cache/hosted/pub.dev/flutter_inappwebview_android-*/android/build.gradle; do
+            [ -f "$f" ] || continue
+            sed -i "s/proguard-android\.txt/proguard-android-optimize.txt/g" "$f"
+            echo "patched $f"; grep -n "proguard" "$f" || true
+          done
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
       - run: flutter build apk --release
