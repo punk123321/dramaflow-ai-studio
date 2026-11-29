@@ -6,6 +6,7 @@ import '../core/stage.dart';
 import '../core/theme.dart';
 import '../data/project.dart';
 import '../state/project_store.dart';
+import 'dhamma_hub_screen.dart';
 import 'dialogs.dart';
 import 'fair_use_screen.dart';
 import 'subtitle_studio_screen.dart';
@@ -22,7 +23,7 @@ import 'recap_queue_screen.dart';
 import 'studio_screen.dart';
 import 'widgets.dart';
 
-enum _Action { none, newsVideo, stage, workflow, library, studio, fairUse, transformative, publish, backup, videoRecap, sceneRecap, news, recapQueue, mediaStudio, nursery }
+enum _Action { none, newsVideo, stage, workflow, library, studio, fairUse, transformative, publish, backup, videoRecap, sceneRecap, news, recapQueue, mediaStudio, nursery, dhamma }
 
 class _Module {
   const _Module(this.code, this.title, this.sub, this.color, this.phase, [this.action = _Action.none]);
@@ -48,6 +49,7 @@ const _modules = <_Module>[
   _Module('RQ', 'Recap Queue', 'Episode များ တန်းစီ Auto', Color(0xFFB36BFF), 15, _Action.recapQueue),
   _Module('MS', 'Creator Studio', 'Download · ဖြတ် · စာတန်း · YouTube (Colab)', Color(0xFF34D399), 16, _Action.mediaStudio),
   _Module('NS', 'Nursery Song', 'ကလေးသီချင်း video · prompt + Colab', Color(0xFFFF8FC8), 17, _Action.nursery),
+  _Module('DH', 'Dhamma Studio Hub', 'ဓမ္မ video · Colab web app', Color(0xFFD99329), 18, _Action.dhamma),
   _Module('NV', 'News Video', 'သတင်း → ဗီဒီယို (Colab)', Color(0xFF22D3EE), 15, _Action.newsVideo),
   _Module('NW', 'သတင်း (RSS)', 'သတင်းဖတ်၊ script ရေး', Color(0xFF2FA8FF), 14, _Action.news),
   _Module('BK', 'Backup / Restore', 'Project သိမ်း/ပြန်ယူ', Color(0xFF8E9AAF), 12, _Action.backup),
@@ -107,7 +109,7 @@ class HomeScreen extends StatelessWidget {
     final store = context.watch<ProjectStore>();
     final resume = store.resumeCandidate;
     final mainCodes = _mainFeatures.map((f) => f.code).toSet();
-    final tools = _modules.where((m) => !mainCodes.contains(m.code)).toList();
+    final tools = _modules.where((m) => !mainCodes.contains(m.code) && m.code != 'DH').toList();
     final steps = _mainFeatures.where((f) => f.code != 'RN').toList();
     final render = _mainFeatures.firstWhere((f) => f.code == 'RN');
 
@@ -175,9 +177,20 @@ class HomeScreen extends StatelessWidget {
                       onTap: () => _openModule(context, _moduleFor(render.code), onOpenWorkflow, onOpenLibrary),
                     ),
                   ),
-                  const SectionTitle('Tools'),
+                  const SizedBox(height: 12),
                   Reveal(
                     index: 7,
+                    child: _WideTile(
+                      title: _moduleFor('DH').title,
+                      sub: _moduleFor('DH').sub,
+                      icon: Icons.self_improvement_rounded,
+                      color: _moduleFor('DH').color,
+                      onTap: () => _openModule(context, _moduleFor('DH'), onOpenWorkflow, onOpenLibrary),
+                    ),
+                  ),
+                  const SectionTitle('Tools'),
+                  Reveal(
+                    index: 8,
                     child: Wrap(
                       spacing: 8,
                       runSpacing: 8,
@@ -556,6 +569,11 @@ void _openModule(BuildContext context, _Module module, VoidCallback onOpenWorkfl
     push(const NurseryScreen());
     return;
   }
+  if (module.action == _Action.dhamma) {
+    // Needs no project: it is the user's own web app on their Colab, shown full screen.
+    push(const DhammaHubScreen());
+    return;
+  }
   if (module.action == _Action.newsVideo) {
     // Needs no project: the video comes from the user's own backend.
     push(const NewsVideoScreen());
@@ -598,6 +616,7 @@ void _openModule(BuildContext context, _Module module, VoidCallback onOpenWorkfl
     case _Action.news:
     case _Action.newsVideo:
     case _Action.nursery:
+    case _Action.dhamma:
     case _Action.backup:
     case _Action.none:
       break;

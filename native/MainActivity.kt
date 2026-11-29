@@ -158,6 +158,27 @@ class MainActivity : FlutterActivity() {
                             }
                         }
                     }
+                    "keepScreenOn" -> {
+                        // Dhamma Studio Hub: the page runs long Whisper / FFmpeg jobs, so the screen must not sleep while it is open.
+                        val on = call.argument<Boolean>("on") ?: false
+                        runOnUiThread {
+                            if (on) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                            else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        }
+                        result.success(true)
+                    }
+                    "downloadUrl" -> downloadUrl(
+                        result,
+                        call.argument<String>("url") ?: "",
+                        call.argument<String>("name") ?: "download",
+                        call.argument<String>("mime") ?: ""
+                    )
+                    "saveBytesToDownloads" -> saveBytesToDownloads(
+                        result,
+                        call.argument<ByteArray>("bytes"),
+                        call.argument<String>("name") ?: "download",
+                        call.argument<String>("mime") ?: ""
+                    )
                     "deleteFile" -> {
                         val f = File(call.argument<String>("path") ?: "")
                         val ok = f.absolutePath.startsWith(File(filesDir, "audio").absolutePath) && f.delete()
@@ -498,6 +519,64 @@ class MainActivity : FlutterActivity() {
         val out = File(dir, "logo_" + System.currentTimeMillis() + ".png")
         FileOutputStream(out).use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         return out.absolutePath
+    }
+
+    /** Android's download manager saves [url] into the public Downloads folder (with a notification). The file name is already made safe by the app. */
+    private fun downloadUrl(result: MethodChannel.Result, url: String, name: String, mime: String) {
+        if (!(url.startsWith("https://") || url.startsWith("http://"))) {
+            result.error("bad_url", "Not a web address", null)
+            return
+        }
+        try {
+            val safe = name.replace(Regex("[/\\\\:*?\"<>|]"), "_").ifEmpty { "download" }
+            val req = android.app.DownloadManager.Request(Uri.parse(url))
+                .setTitle(safe)
+                .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setAllowedOverMetered(true)
+                .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, safe)
+            if (mime.isNotEmpty()) req.setMimeType(mime)
+            val dm = getSystemService(android.content.Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+            result.success(dm.enqueue(req))
+        } catch (e: Exception) {
+            result.error("download_failed", e.message ?: e.toString(), null)
+        }
+    }
+
+    /** Writes bytes (a picture made in the page, for example) into the public Downloads folder through MediaStore (Android 10+). */
+    private fun saveBytesToDownloads(result: MethodChannel.Result, bytes: ByteArray?, name: String, mime: String) {
+        if (bytes == null || bytes.isEmpty()) {
+            result.error("empty", "Nothing to save", null)
+            return
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            result.error("use_export", "Use 'save as file' on this Android version", null)
+            return
+        }
+        worker.execute {
+            try {
+                val resolver = contentResolver
+                val values = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
+                    put(android.provider.MediaStore.MediaColumns.MIME_TYPE, if (mime.isEmpty()) "application/octet-stream" else mime)
+                    put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
+                    put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                val uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IllegalStateException("Downloads refused the file")
+                try {
+                    resolver.openOutputStream(uri)?.use { it.write(bytes) }
+                        ?: throw IllegalStateException("Cannot write to Downloads")
+                    val done = android.content.ContentValues().apply { put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0) }
+                    resolver.update(uri, done, null, null)
+                } catch (e: Exception) {
+                    resolver.delete(uri, null, null)
+                    throw e
+                }
+                runOnUiThread { result.success(name) }
+            } catch (e: Exception) {
+                runOnUiThread { result.error("save_failed", e.message ?: e.toString(), null) }
+            }
+        }
     }
 
     private fun startExport(result: MethodChannel.Result, path: String, name: String, mime: String) {
