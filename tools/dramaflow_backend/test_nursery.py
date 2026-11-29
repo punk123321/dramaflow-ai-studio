@@ -200,6 +200,30 @@ class Ops(unittest.TestCase):
             shot.append(png.read_bytes())
         self.assertNotEqual(shot[0], shot[1])
 
+    def test_render_options_change_the_command_and_the_video(self):
+        self.assertEqual(nc.size_for("16:9", "1080p"), (1920, 1080))
+        self.assertEqual(nc.size_for("9:16", "1080p"), (1080, 1920))
+        self.assertEqual(nc.size_for("16:9"), (1280, 720))
+        base = ["ffmpeg", ["a.png", "b.mp4"], "s.mp3", "o.mp4", [3, 3], 6]
+        still = " ".join(nc.build_slideshow_cmd(*base, ken_burns=False))
+        self.assertNotIn("zoompan", still)
+        self.assertIn("-loop 1", still)
+        self.assertIn("zoompan", " ".join(nc.build_slideshow_cmd(*base)))
+        fade = " ".join(nc.build_slideshow_cmd(*base, fades=True))
+        self.assertIn("fade=t=in", fade)
+        self.assertIn("fade=t=out", fade)
+        self.assertIn("afade=t=out", fade)
+        self.assertNotIn("fade=t=in", " ".join(nc.build_slideshow_cmd(*base)))
+        self.assertNotIn("loudnorm", " ".join(nc.build_slideshow_cmd(*base, loudnorm=False)))
+        self.assertIn("ultrafast", " ".join(nc.build_slideshow_cmd(*base, speed="turbo")))
+        self.assertIn("medium", " ".join(nc.build_slideshow_cmd(*base, speed="quality")))
+        self.assertIn("p1", " ".join(nc.build_slideshow_cmd(*base, speed="turbo", nvenc=True)))
+        # really encoded: 1080p, still pictures, fades, no loudnorm
+        r = self.nursery(files=["scene1.png", "scene2.png"], video_res="1080p", ken_burns=False, fades=True, loudnorm=False, speed_mode="turbo")
+        info = probe(self.lib / r["files"][0])
+        self.assertIn("1920x1080", info)
+        self.assertAlmostEqual(seconds(info), 8.0, delta=0.4)
+
     def test_refusals_leave_no_file(self):
         before = {f.name for f in self.lib.iterdir()}
         for kw in (dict(files=[]), dict(files=["nope.png"]), dict(file="scene1.png"), dict(srt_file="song.mp3"), dict(srt_file="missing.ass"),

@@ -591,6 +591,11 @@ class StudioRequest(BaseModel):
     karaoke_mode: str = "lyrics"
     ratio: str = "16:9"
     durations: List[float] = []
+    video_res: str = "720p"       # nursery: 720p | 1080p
+    speed_mode: str = "balanced"  # nursery: turbo | balanced | quality
+    ken_burns: bool = True
+    loudnorm: bool = True
+    fades: bool = False
     # zip / youtube
     files: List[str] = []
     zip_name: str = ""

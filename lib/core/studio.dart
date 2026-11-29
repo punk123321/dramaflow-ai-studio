@@ -302,7 +302,16 @@ Map<String, Object?> studioTranscribeRequest({required String file, String srcLa
 
 /// Lyrics timed to a song: writes `<song>_karaoke.ass` (each word fills as it is sung) and a `.srt` into the backend library.
 /// [mode] 'lyrics' shares the song over the given lyrics by line length; 'whisper' lets Whisper listen to the song.
-Map<String, Object?> studioKaraokeRequest({required String file, String lyrics = '', String mode = 'lyrics', String ratio = '16:9', String font = 'Padauk', String srcLang = 'auto'}) => {
+Map<String, Object?> studioKaraokeRequest({
+  required String file,
+  String lyrics = '',
+  String mode = 'lyrics',
+  String ratio = '16:9',
+  String font = 'Padauk',
+  String srcLang = 'auto',
+  String whisperModel = 'small',
+}) =>
+    {
       'op': 'karaoke',
       'file': file,
       'lyrics': lyrics,
@@ -310,6 +319,7 @@ Map<String, Object?> studioKaraokeRequest({required String file, String lyrics =
       'ratio': ratio,
       'font': font,
       'src_lang': srcLang,
+      'whisper_model': whisperModel,
     };
 
 /// The song video: the library pictures / clips in [files] (in order) over the song [file], with [lyricsFile] (.ass / .srt)
@@ -321,6 +331,11 @@ Map<String, Object?> studioNurseryRequest({
   List<double> durations = const [],
   String ratio = '16:9',
   String font = 'Padauk',
+  String res = '720p',
+  String speed = 'balanced',
+  bool kenBurns = true,
+  bool loudnorm = true,
+  bool fades = false,
 }) =>
     {
       'op': 'nursery',
@@ -330,6 +345,11 @@ Map<String, Object?> studioNurseryRequest({
       'durations': durations,
       'ratio': ratio,
       'font': font,
+      'video_res': res,
+      'speed_mode': speed,
+      'ken_burns': kenBurns,
+      'loudnorm': loudnorm,
+      'fades': fades,
     };
 
 const whisperModels = <(String, String)>[

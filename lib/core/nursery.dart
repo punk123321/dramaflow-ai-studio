@@ -568,6 +568,8 @@ class NurseryPackScene {
     required this.line,
     required this.imagePrompt,
     required this.videoPrompt,
+    this.startSec = -1,
+    this.endSec = -1,
   });
 
   final int number;
@@ -575,6 +577,40 @@ class NurseryPackScene {
   final String line;
   final String imagePrompt;
   final String videoPrompt;
+  final double startSec; // -1 = not given (an AI "Full Episode" answer can give times)
+  final double endSec;
+
+  bool get hasTime => startSec >= 0 && endSec > startSec;
+
+  NurseryPackScene copyWith({String? action, String? line, String? imagePrompt, String? videoPrompt}) => NurseryPackScene(
+        number: number,
+        action: action ?? this.action,
+        line: line ?? this.line,
+        imagePrompt: imagePrompt ?? this.imagePrompt,
+        videoPrompt: videoPrompt ?? this.videoPrompt,
+        startSec: startSec,
+        endSec: endSec,
+      );
+
+  Map<String, Object?> toJson() => {'n': number, 'a': action, 'l': line, 'i': imagePrompt, 'v': videoPrompt, 's': startSec, 'e': endSec};
+
+  static NurseryPackScene? fromJson(Object? m) {
+    if (m is! Map) return null;
+    String t(String k) => m[k] is String ? m[k] as String : '';
+    final n = m['n'];
+    final st = m['s'];
+    final en = m['e'];
+    if (n is! num) return null;
+    return NurseryPackScene(
+      number: n.toInt().clamp(1, 40).toInt(),
+      action: t('a'),
+      line: t('l'),
+      imagePrompt: t('i'),
+      videoPrompt: t('v'),
+      startSec: st is num ? st.toDouble() : -1,
+      endSec: en is num ? en.toDouble() : -1,
+    );
+  }
 }
 
 /// The scene plan: [count] scenes (4 to 12 unless [minCount] / [maxCount] say otherwise; the arc repeats if needed). When [lyricScenes] are given their text becomes
@@ -710,10 +746,307 @@ NurserySeo buildSeo({required String topic, required String hero, String cast = 
   );
 }
 
+// ---- the Master Prompt (one prompt for a text AI), the answer it gives back, and the exports ----
+
+/// What the text AI is asked for: just the song (style + lyrics), or a whole episode as JSON (song, scenes, upload text).
+enum NurseryPromptMode { songwriter, episode }
+
+/// The one "master prompt" the person copies into Gemini / ChatGPT / Claude. No artist, song, character or brand names.
+String buildMasterPrompt({
+  NurseryPromptMode mode = NurseryPromptMode.songwriter,
+  String topic = '',
+  String cast = '',
+  NurseryLang lang = NurseryLang.english,
+  NurseryGenre? genre,
+  String tempo = '',
+  NurseryStyle style = NurseryStyle.cartoon3d,
+  int scenes = 6,
+  String ratio = '16:9',
+  String twist = '',
+}) {
+  final n = scenes.clamp(4, 12).toInt();
+  if (mode == NurseryPromptMode.songwriter) {
+    return buildLyricsPrompt(
+      theme: NurseryTheme.custom,
+      custom: topic,
+      lang: lang,
+      verses: (n / 2).round().clamp(1, 4).toInt(),
+      character: _clean(cast),
+      genre: genre,
+      tempo: tempo,
+      twist: twist,
+      withStyle: true,
+    );
+  }
+  final who = _clean(cast).isEmpty ? 'a cute original cartoon character' : _clean(cast);
+  final tw = _clean(twist);
+  final b = StringBuffer();
+  b.writeln('You are an original nursery-rhyme songwriter and a kids animation director.');
+  b.writeln('Create ONE complete, ORIGINAL, high-retention episode for toddlers (ages 2 to 5):');
+  b.writeln('- Topic: ${_topic(NurseryTheme.custom, topic)}');
+  b.writeln('- Characters: $who');
+  b.writeln('- Music genre: ${genre == null ? 'upbeat kids pop' : genre.words} | Tempo: ${_clean(tempo).isEmpty ? 'upbeat and bouncy' : _clean(tempo)} | Language: ${lang.words}');
+  b.writeln('- Visual style: ${style.english} | Scenes: $n | Aspect ratio: $ratio');
+  if (tw.isNotEmpty) b.writeln('- Special creative twist: $tw');
+  b.writeln('- Rules: do not copy or paraphrase any existing song, character or brand. Nothing scary or unsafe. No real names, no advertising, no web links.');
+  b.writeln('');
+  b.writeln('Return ONLY valid JSON (no other text) with exactly this structure:');
+  b.writeln('{');
+  b.writeln('  "music_style_prompt": "English style text for a song AI, under 180 characters, with the BPM and instruments, no artist names",');
+  b.writeln('  "lyrics": "Full lyrics with [Intro], [Verse 1], [Chorus], [Verse 2], [Outro] in ${lang.words}",');
+  b.writeln('  "scenes": [');
+  b.writeln('    {');
+  b.writeln('      "scene_num": 1,');
+  b.writeln('      "timestamp": "00:00 - 00:08",');
+  b.writeln('      "start_sec": 0,');
+  b.writeln('      "end_sec": 8,');
+  b.writeln('      "action_desc": "A clear, joyful animation action",');
+  b.writeln('      "lyric_sub": "The sing-along line shown on screen",');
+  b.writeln('      "image_prompt": "Detailed English picture prompt with the character details, ${style.english}, aspect ratio $ratio",');
+  b.writeln('      "video_prompt": "Detailed English camera and character motion prompt"');
+  b.writeln('    }');
+  b.writeln('  ],');
+  b.writeln('  "seo": {');
+  b.writeln('    "titles": ["Title 1", "Title 2", "Title 3"],');
+  b.writeln('    "description": "A YouTube description with hashtags",');
+  b.writeln('    "tags": "comma separated kids tags"');
+  b.writeln('  }');
+  b.write('}');
+  return b.toString();
+}
+
+/// An AI's "Full Episode" JSON answer, read leniently (code fences and chatter around it are ignored).
+class NurseryEpisode {
+  const NurseryEpisode({this.style = '', this.lyrics = '', this.scenes = const [], this.titles = const [], this.description = '', this.tags = ''});
+
+  final String style;
+  final String lyrics;
+  final List<NurseryPackScene> scenes;
+  final List<String> titles;
+  final String description;
+  final String tags;
+}
+
+/// Null when [raw] holds no JSON with lyrics or scenes (then the text is treated as a plain song).
+NurseryEpisode? parseEpisodeJson(String raw) {
+  var text = raw.trim();
+  final fence = RegExp(r'```(?:json)?\s*(\{[\s\S]*\})\s*```').firstMatch(text);
+  if (fence != null) {
+    text = fence.group(1)!;
+  } else {
+    final a = text.indexOf('{');
+    final b = text.lastIndexOf('}');
+    if (a == -1 || b <= a) return null;
+    text = text.substring(a, b + 1);
+  }
+  Object? m;
+  try {
+    m = jsonDecode(text);
+  } catch (_) {
+    return null;
+  }
+  if (m is! Map) return null;
+  String str(Object? v) => v == null ? '' : (v is String ? v.trim() : '$v'.trim());
+  final rawScenes = m['scenes'];
+  final lyrics = str(m['lyrics']);
+  if (lyrics.isEmpty && rawScenes is! List) return null;
+  final scenes = <NurseryPackScene>[];
+  if (rawScenes is List) {
+    for (final e in rawScenes) {
+      if (e is! Map) continue;
+      final st = e['start_sec'];
+      final en = e['end_sec'];
+      scenes.add(NurseryPackScene(
+        number: scenes.length + 1,
+        action: str(e['action_desc']),
+        line: str(e['lyric_sub']),
+        imagePrompt: str(e['image_prompt']),
+        videoPrompt: str(e['video_prompt']),
+        startSec: st is num ? st.toDouble() : -1,
+        endSec: en is num ? en.toDouble() : -1,
+      ));
+      if (scenes.length >= 40) break;
+    }
+  }
+  final seo = m['seo'];
+  final titles = <String>[];
+  var description = '';
+  var tags = '';
+  if (seo is Map) {
+    final t = seo['titles'];
+    if (t is List) {
+      for (final x in t) {
+        if (str(x).isNotEmpty) titles.add(str(x));
+      }
+    }
+    description = str(seo['description']);
+    final g = seo['tags'];
+    tags = g is List ? g.map(str).where((x) => x.isNotEmpty).join(', ') : str(g);
+  }
+  if (lyrics.isEmpty && scenes.isEmpty) return null;
+  return NurseryEpisode(style: str(m['music_style_prompt']), lyrics: lyrics, scenes: scenes, titles: titles, description: description, tags: tags);
+}
+
+/// Other looks for one scene's picture, used by "Remix" when the person writes no idea of their own.
+const nurseryRemixLooks = <String>[
+  'seen from a low, playful camera angle',
+  'a wider shot that shows more of the colorful background',
+  'a close-up on the happy faces',
+  'warm golden sunset light with floating sparkles',
+  'a gentle bird\'s-eye view with the characters in the middle',
+  'soft pastel morning light with fluffy clouds',
+];
+
+/// A new version of one scene: the picture and video prompts get a "Variation" ([note] if the person wrote one, else one of
+/// [nurseryRemixLooks] chosen by [round]). A second remix replaces the first variation instead of piling up.
+NurseryPackScene remixScene(NurseryPackScene s, {String note = '', int round = 0}) {
+  final n = _clean(note);
+  final look = n.isNotEmpty ? n : nurseryRemixLooks[round.abs() % nurseryRemixLooks.length];
+  String base(String t) => t.split(' Variation:').first.trim();
+  return s.copyWith(
+    imagePrompt: '${base(s.imagePrompt)} Variation: $look.',
+    videoPrompt: '${base(s.videoPrompt)} Variation: $look.',
+  );
+}
+
+/// The lines the beat simulator walks through: every lyric line except [Section] tags and (action cues).
+List<String> karaokeLines(String lyrics) {
+  final out = [
+    for (final l in lyrics.replaceAll('\r\n', '\n').split('\n'))
+      if (l.trim().isNotEmpty && !l.trim().startsWith('[') && !l.trim().startsWith('(')) l.trim(),
+  ];
+  return out.isEmpty ? const ['La la la! Clap your hands!', 'Sing and dance along!'] : out;
+}
+
+/// Milliseconds between two beats at [bpm] (kept between 40 and 220 BPM).
+int beatMs(int bpm) => (60000 / bpm.clamp(40, 220).toInt()).round();
+
+/// "mm:ss" for [sec].
+String nurseryClock(double sec) {
+  final t = sec.isNaN || sec < 0 ? 0 : sec.floor();
+  return '${(t ~/ 60).toString().padLeft(2, '0')}:${(t % 60).toString().padLeft(2, '0')}';
+}
+
+/// "HH:MM:SS,mmm" for an .srt file.
+String srtClock(double sec) {
+  final ms = sec.isNaN || sec < 0 ? 0 : (sec * 1000).round();
+  String p(int n, int w) => n.toString().padLeft(w, '0');
+  return '${p(ms ~/ 3600000, 2)}:${p(ms ~/ 60000 % 60, 2)}:${p(ms ~/ 1000 % 60, 2)},${p(ms % 1000, 3)}';
+}
+
+/// Start and end second of each scene: the times an AI gave (when every scene has them), else the song length ([songSec];
+/// 8 seconds a scene when no song is chosen yet) shared by [weights] (equal when empty or not one per scene).
+List<(double, double)> planSceneTimes(List<NurseryPackScene> scenes, {double songSec = 0, List<double> weights = const []}) {
+  if (scenes.isEmpty) return const [];
+  if (scenes.every((s) => s.hasTime)) return [for (final s in scenes) (s.startSec, s.endSec)];
+  final total = songSec > 0 ? songSec : scenes.length * 8.0;
+  var w = weights.length == scenes.length ? weights : List<double>.filled(scenes.length, 1);
+  var sum = w.fold<double>(0, (a, b) => a + b);
+  if (sum <= 0) {
+    w = List<double>.filled(scenes.length, 1);
+    sum = scenes.length.toDouble();
+  }
+  var t = 0.0;
+  final out = <(double, double)>[];
+  for (final x in w) {
+    final e = t + total * x / sum;
+    out.add((t, e));
+    t = e;
+  }
+  return out;
+}
+
+/// The weights sent to the render job: the AI's own scene lengths when it gave them, else the lyric line lengths (when
+/// the lyric parts match the scenes one to one), else empty (equal scenes).
+List<double> renderWeights(List<NurseryPackScene> scenes, List<NurseryScene> lyricScenes) {
+  if (scenes.isNotEmpty && scenes.every((s) => s.hasTime)) return [for (final s in scenes) s.endSec - s.startSec];
+  return lyricScenes.length == scenes.length && scenes.isNotEmpty ? sceneWeights(lyricScenes) : const [];
+}
+
+/// A draft .srt: each scene's line shown for the scene's time (a rough guide; the karaoke step makes the real one).
+String buildDraftSrt(List<NurseryPackScene> scenes, List<(double, double)> spans) {
+  final b = StringBuffer();
+  var k = 0;
+  for (var i = 0; i < scenes.length && i < spans.length; i++) {
+    if (scenes[i].line.trim().isEmpty) continue;
+    k++;
+    b.writeln('$k');
+    b.writeln('${srtClock(spans[i].$1)} --> ${srtClock(spans[i].$2)}');
+    b.writeln(scenes[i].line.trim());
+    b.writeln('');
+  }
+  return b.toString();
+}
+
+/// The whole plan as one text file: song style, lyrics, every scene's prompts, then the upload text.
+String buildBible({String style = '', String lyrics = '', List<NurseryPackScene> scenes = const [], List<(double, double)> spans = const [], NurserySeo? seo}) {
+  final b = StringBuffer();
+  b.writeln('DRAMAFLOW NURSERY STUDIO - PRODUCTION BIBLE\n');
+  b.writeln('SONG STYLE:\n${style.trim()}\n');
+  b.writeln('LYRICS:\n${lyrics.trim()}\n');
+  b.writeln('SCENES:');
+  for (var i = 0; i < scenes.length; i++) {
+    final s = scenes[i];
+    final t = i < spans.length ? ' | ${nurseryClock(spans[i].$1)} - ${nurseryClock(spans[i].$2)}' : '';
+    b.writeln('\n[Scene ${s.number}$t]\nAction: ${s.action}\nLine: ${s.line}\nIMG: ${s.imagePrompt}\nVID: ${s.videoPrompt}');
+  }
+  if (seo != null) {
+    b.writeln('\nTITLES:\n${seo.titles.join('\n')}\n\nDESCRIPTION:\n${seo.description}\n\nTAGS:\n${seo.tags}');
+  }
+  return b.toString().trim();
+}
+
+/// One saved episode in the "Saved" list (the whole draft, kept on this phone).
+class NurserySaved {
+  const NurserySaved({required this.id, required this.title, required this.updated, required this.draft});
+
+  final int id; // the time it was first saved (ms since 1970): also its key
+  final String title;
+  final int updated; // ms since 1970
+  final String draft; // NurseryDraft.encode()
+}
+
+String episodeTitle(String topic, String hero) {
+  final t = _clean(topic);
+  if (t.isNotEmpty) return t.length > 50 ? '${t.substring(0, 50).trim()}…' : t;
+  final h = _clean(hero);
+  return h.isEmpty ? 'Untitled episode' : 'Song with ${NurseryCharacter('', h).shortName}';
+}
+
+String encodeSaved(List<NurserySaved> list) => jsonEncode([for (final e in list) {'id': e.id, 'title': e.title, 'updated': e.updated, 'draft': e.draft}]);
+
+List<NurserySaved> decodeSaved(String? text) {
+  if (text == null || text.trim().isEmpty) return const [];
+  try {
+    final m = jsonDecode(text);
+    if (m is! List) return const [];
+    final out = <NurserySaved>[];
+    for (final e in m) {
+      if (e is! Map) continue;
+      final id = e['id'];
+      final up = e['updated'];
+      if (id is! num || e['draft'] is! String) continue;
+      out.add(NurserySaved(id: id.toInt(), title: e['title'] is String ? e['title'] as String : 'Episode', updated: up is num ? up.toInt() : id.toInt(), draft: e['draft'] as String));
+    }
+    return out;
+  } catch (_) {
+    return const [];
+  }
+}
+
+/// Puts [e] first (replacing the one with the same id) and keeps at most [max] episodes.
+List<NurserySaved> upsertSaved(List<NurserySaved> list, NurserySaved e, {int max = 30}) =>
+    [e, for (final x in list) if (x.id != e.id) x].take(max).toList();
+
 /// Weights for the time of each scene when the backend shares the song over the lyrics by line length (the same rule as its
 /// "lyrics" karaoke: each line counts its characters, at least 4), so a scene changes where its first line starts.
 List<double> sceneWeights(List<NurseryScene> scenes) =>
     [for (final s in scenes) s.lines.isEmpty ? 4.0 : s.lines.fold<double>(0, (a, l) => a + (l.length < 4 ? 4 : l.length))];
+
+/// The render choices of the Render tab (the same ones the Colab page offers).
+const nurseryWhisperSizes = <String>['tiny', 'base', 'small'];
+const nurserySpeeds = <String>['turbo', 'balanced', 'quality'];
+const nurseryResolutions = <String>['720p', '1080p'];
 
 /// What the Nursery screen remembers between visits (on this phone only). Indexes are into the enums / library lists
 /// and are clamped when read, so an old or damaged save can never break the screen.
@@ -738,6 +1071,19 @@ class NurseryDraft {
     this.karaoke = '',
     this.genre = 0,
     this.songStyle = '',
+    this.mode = 0,
+    this.twist = '',
+    this.pack = const [],
+    this.seoTitles = const [],
+    this.seoTags = '',
+    this.seoDesc = '',
+    this.episodeId = 0,
+    this.whisper = 2,
+    this.speed = 1,
+    this.res = 0,
+    this.kenBurns = true,
+    this.loudnorm = true,
+    this.fades = false,
   });
 
   final String topic;
@@ -759,6 +1105,19 @@ class NurseryDraft {
   final String karaoke; // the .ass written by the karaoke step
   final int genre; // index into NurseryGenre.values
   final String songStyle; // the style text an AI wrote for the song AI ('' = use the generated one)
+  final int mode; // index into NurseryPromptMode.values
+  final String twist; // the "special twist" note for the master prompt
+  final List<NurseryPackScene> pack; // the generated (or AI-imported) scene plan; empty = not generated yet
+  final List<String> seoTitles; // upload text an AI gave ([] = the app's own ideas)
+  final String seoTags;
+  final String seoDesc;
+  final int episodeId; // the Saved-list id this draft belongs to (0 = not saved yet)
+  final int whisper; // index into nurseryWhisperSizes
+  final int speed; // index into nurserySpeeds
+  final int res; // index into nurseryResolutions
+  final bool kenBurns;
+  final bool loudnorm;
+  final bool fades;
 
   NurseryDraft copyWith({
     String? topic,
@@ -780,6 +1139,19 @@ class NurseryDraft {
     String? karaoke,
     int? genre,
     String? songStyle,
+    int? mode,
+    String? twist,
+    List<NurseryPackScene>? pack,
+    List<String>? seoTitles,
+    String? seoTags,
+    String? seoDesc,
+    int? episodeId,
+    int? whisper,
+    int? speed,
+    int? res,
+    bool? kenBurns,
+    bool? loudnorm,
+    bool? fades,
   }) =>
       NurseryDraft(
         topic: topic ?? this.topic,
@@ -801,6 +1173,19 @@ class NurseryDraft {
         karaoke: karaoke ?? this.karaoke,
         genre: genre ?? this.genre,
         songStyle: songStyle ?? this.songStyle,
+        mode: mode ?? this.mode,
+        twist: twist ?? this.twist,
+        pack: pack ?? this.pack,
+        seoTitles: seoTitles ?? this.seoTitles,
+        seoTags: seoTags ?? this.seoTags,
+        seoDesc: seoDesc ?? this.seoDesc,
+        episodeId: episodeId ?? this.episodeId,
+        whisper: whisper ?? this.whisper,
+        speed: speed ?? this.speed,
+        res: res ?? this.res,
+        kenBurns: kenBurns ?? this.kenBurns,
+        loudnorm: loudnorm ?? this.loudnorm,
+        fades: fades ?? this.fades,
       );
 
   String encode() => jsonEncode({
@@ -823,6 +1208,19 @@ class NurseryDraft {
         'karaoke': karaoke,
         'genre': genre,
         'songStyle': songStyle,
+        'mode': mode,
+        'twist': twist,
+        'pack': [for (final s in pack) s.toJson()],
+        'seoTitles': seoTitles,
+        'seoTags': seoTags,
+        'seoDesc': seoDesc,
+        'episodeId': episodeId,
+        'whisper': whisper,
+        'speed': speed,
+        'res': res,
+        'kenBurns': kenBurns,
+        'loudnorm': loudnorm,
+        'fades': fades,
       });
 
   static NurseryDraft decode(String? text) {
@@ -836,6 +1234,7 @@ class NurseryDraft {
       }
 
       String t(String k, String d) => m[k] is String ? m[k] as String : d;
+      bool bo(String k, bool d) => m[k] is bool ? m[k] as bool : d;
       final files = <int, String>{};
       final raw = m['files'];
       if (raw is Map) {
@@ -843,6 +1242,21 @@ class NurseryDraft {
           final n = int.tryParse('$k');
           if (n != null && n >= 1 && n <= 40 && v is String && v.isNotEmpty) files[n] = v;
         });
+      }
+      final pack = <NurseryPackScene>[];
+      final rp = m['pack'];
+      if (rp is List) {
+        for (final e in rp) {
+          final sc = NurseryPackScene.fromJson(e);
+          if (sc != null && pack.length < 40) pack.add(sc);
+        }
+      }
+      final titles = <String>[];
+      final rt = m['seoTitles'];
+      if (rt is List) {
+        for (final e in rt) {
+          if (e is String && e.trim().isNotEmpty) titles.add(e);
+        }
       }
       final ratio = t('ratio', '16:9');
       return NurseryDraft(
@@ -865,6 +1279,19 @@ class NurseryDraft {
         karaoke: t('karaoke', ''),
         genre: i('genre', 0, 0, NurseryGenre.values.length - 1),
         songStyle: t('songStyle', ''),
+        mode: i('mode', 0, 0, NurseryPromptMode.values.length - 1),
+        twist: t('twist', ''),
+        pack: pack,
+        seoTitles: titles,
+        seoTags: t('seoTags', ''),
+        seoDesc: t('seoDesc', ''),
+        episodeId: i('episodeId', 0, 0, 1 << 52),
+        whisper: i('whisper', 2, 0, nurseryWhisperSizes.length - 1),
+        speed: i('speed', 1, 0, nurserySpeeds.length - 1),
+        res: i('res', 0, 0, nurseryResolutions.length - 1),
+        kenBurns: bo('kenBurns', true),
+        loudnorm: bo('loudnorm', true),
+        fades: bo('fades', false),
       );
     } catch (_) {
       return const NurseryDraft();

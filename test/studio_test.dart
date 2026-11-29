@@ -156,6 +156,19 @@ void main() {
     expect(n['files'], ['a.png', 'b.mp4']);
     expect(n['srt_file'], 'k.ass');
     expect(n['durations'], [1, 2]);
+    expect(n['video_res'], '720p');
+    expect(n['speed_mode'], 'balanced');
+    expect(n['ken_burns'], isTrue);
+    expect(n['loudnorm'], isTrue);
+    expect(n['fades'], isFalse);
+    final n2 = studioNurseryRequest(file: 's.mp3', files: ['a.png'], res: '1080p', speed: 'turbo', kenBurns: false, loudnorm: false, fades: true);
+    expect(n2['video_res'], '1080p');
+    expect(n2['speed_mode'], 'turbo');
+    expect(n2['ken_burns'], isFalse);
+    expect(n2['loudnorm'], isFalse);
+    expect(n2['fades'], isTrue);
+    expect(k['whisper_model'], 'small');
+    expect(studioKaraokeRequest(file: 's.mp3', whisperModel: 'tiny')['whisper_model'], 'tiny');
     expect(const StudioFile(name: 's.mp3', size: 1, kind: 'audio', mtime: 0).isAudio, isTrue);
   });
 }

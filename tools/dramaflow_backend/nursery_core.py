@@ -10,8 +10,11 @@ _HEADING = re.compile(r"^\s*[\[\(（【].{0,40}[\]\)）】]\s*:?\s*$")
 _CJK = re.compile(r"[㐀-鿿]")
 
 
-def size_for(ratio: str) -> Tuple[int, int]:
-    return (720, 1280) if "9:16" in (ratio or "") else (1280, 720)
+def size_for(ratio: str, res: str = "720p") -> Tuple[int, int]:
+    """Frame size: 720p (1280x720) or 1080p (1920x1080); vertical when the ratio is 9:16."""
+    big = "1080" in (res or "")
+    long_side, short_side = (1920, 1080) if big else (1280, 720)
+    return (short_side, long_side) if "9:16" in (ratio or "") else (long_side, short_side)
 
 
 def lyric_lines(lyrics: str) -> List[str]:
@@ -175,21 +178,28 @@ def _f(x: float) -> str:
 
 def build_slideshow_cmd(ffmpeg: str, items: Sequence[str], audio: str, out: str, durations: Sequence[float], song: float,
                         ratio: str = "16:9", fps: int = 30, sub_path: Optional[str] = None, font: str = "Padauk",
-                        nvenc: bool = False, loudnorm: bool = True) -> List[str]:
-    """One ffmpeg command: every picture (slow zoom, in and out in turn) or clip (looped if it is shorter than its scene)
-    shown for its scene time, joined, the lyrics burned in (.ass karaoke or .srt) and the song as the sound."""
+                        nvenc: bool = False, loudnorm: bool = True, ken_burns: bool = True, fades: bool = False,
+                        res: str = "720p", speed: str = "balanced") -> List[str]:
+    """One ffmpeg command: every picture (slow zoom, in and out in turn, or still when [ken_burns] is off) or clip (looped if
+    it is shorter than its scene) shown for its scene time, joined, the lyrics burned in (.ass karaoke or .srt) and the song as
+    the sound. [fades] fades the picture and the sound in at the start and out at the end; [res] is 720p / 1080p; [speed] is
+    turbo / balanced / quality (encoder effort)."""
     n = len(items)
     if n < 1 or n > MAX_ITEMS:
         raise ValueError(f"ပုံ/clip 1 ကနေ {MAX_ITEMS} ထိပဲ ရတယ်")
     if len(durations) != n:
         raise ValueError("scene အချိန် အရေအတွက် မကိုက်ဘူး")
-    w, h = size_for(ratio)
+    w, h = size_for(ratio, res)
     fps = max(10, min(60, int(fps)))
     cmd = [ffmpeg, "-y"]
     chains = []
     for i, (src, d) in enumerate(zip(items, durations)):
         frames = max(2, int(round(d * fps)))
-        if is_image(src):
+        if is_image(src) and not ken_burns:
+            cmd += ["-loop", "1", "-t", _f(d + 0.2), "-i", src]
+            vf = (f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps={fps},"
+                  f"trim=duration={_f(d)},setpts=PTS-STARTPTS,setsar=1,format=yuv420p")
+        elif is_image(src):
             cmd += ["-i", src]
             sw, sh = (int(w * 1.25) // 2) * 2, (int(h * 1.25) // 2) * 2
             if i % 2 == 0:
@@ -207,6 +217,11 @@ def build_slideshow_cmd(ffmpeg: str, items: Sequence[str], audio: str, out: str,
     cat = "".join(f"[v{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=0,tpad=stop_mode=clone:stop_duration=1[vj]"
     graph = ";".join(chains + [cat])
     last = "[vj]"
+    song = float(song)
+    fd = min(0.8, song / 4)
+    if fades and song > 0.5:
+        graph += f";{last}fade=t=in:st=0:d={_f(fd)},fade=t=out:st={_f(song - fd)}:d={_f(fd)}[vf]"
+        last = "[vf]"
     if sub_path:
         esc = sub_path.replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
         if sub_path.lower().endswith(".ass"):
@@ -217,12 +232,19 @@ def build_slideshow_cmd(ffmpeg: str, items: Sequence[str], audio: str, out: str,
             graph += f";{last}subtitles='{esc}':force_style='{style}'[vout]"
         last = "[vout]"
     cmd += ["-filter_complex", graph, "-map", last, "-map", f"{n}:a:0"]
+    af = []
     if loudnorm:
-        cmd += ["-af", "loudnorm=I=-14:TP=-1.5:LRA=11"]
+        af.append("loudnorm=I=-14:TP=-1.5:LRA=11")
+    if fades and song > 0.5:
+        af.append(f"afade=t=in:st=0:d={_f(fd)}")
+        af.append(f"afade=t=out:st={_f(song - fd)}:d={_f(fd)}")
+    if af:
+        cmd += ["-af", ",".join(af)]
     cmd += ["-t", _f(song)]
+    nv_preset, nv_cq, x_preset, x_crf = {"turbo": ("p1", "27", "ultrafast", "25"), "quality": ("p6", "19", "medium", "18")}.get(speed, ("p4", "23", "veryfast", "20"))
     if nvenc:
-        cmd += ["-c:v", "h264_nvenc", "-preset", "p4", "-rc", "vbr", "-cq", "23", "-b:v", "0"]
+        cmd += ["-c:v", "h264_nvenc", "-preset", nv_preset, "-rc", "vbr", "-cq", nv_cq, "-b:v", "0"]
     else:
-        cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20"]
+        cmd += ["-c:v", "libx264", "-preset", x_preset, "-crf", x_crf]
     cmd += ["-pix_fmt", "yuv420p", "-r", str(fps), "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-progress", "pipe:1", "-nostats", out]
     return cmd

@@ -728,7 +728,10 @@ def op_nursery(env: Env, req) -> dict:
             sub_path = os.path.join(tmp, "lyrics" + sub.suffix.lower())
             shutil.copyfile(sub, sub_path)
         cmd = nc.build_slideshow_cmd(env.ffmpeg, items, str(audio), str(out), durs, song, getattr(req, "ratio", "16:9"), 30, sub_path,
-                                     getattr(req, "font", "Padauk") or "Padauk", gpu)
+                                     getattr(req, "font", "Padauk") or "Padauk", gpu,
+                                     loudnorm=bool(getattr(req, "loudnorm", True)), ken_burns=bool(getattr(req, "ken_burns", True)),
+                                     fades=bool(getattr(req, "fades", False)), res=str(getattr(req, "video_res", "720p") or "720p"),
+                                     speed=str(getattr(req, "speed_mode", "balanced") or "balanced"))
         env.progress("ပုံတွေနဲ့ သီချင်း ပေါင်းနေတယ်", 1)
         try:
             run_ffmpeg_progress(env, cmd, int(song * 1000), "ဗီဒီယို ထုတ်နေတယ်")
