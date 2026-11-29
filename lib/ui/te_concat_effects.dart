@@ -512,7 +512,8 @@ class _TeConcatEffectsBarState extends State<TeConcatEffectsBar> {
           Row(
             children: [
               Text(
-                _activeName,
+                // Only the pick that belongs to the tab on screen (Effects must not show a Filters pick).
+                ConcatEffectsCatalogue.byTab(_selectedTab).any((e) => e.id == _activeId) ? _activeName : '',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(color: Colors.white70, fontSize: 11.5, fontWeight: FontWeight.w600),
