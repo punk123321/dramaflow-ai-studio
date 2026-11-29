@@ -1,0 +1,2536 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Dhamma Studio Hub — Pro</title>
+  <style>
+    @font-face { font-family: 'Noto Sans Myanmar'; src: url('/assets/fonts/NotoSansMyanmar.ttf') format('truetype'); font-weight: 100 900; font-display: swap; }
+    @font-face { font-family: 'Noto Serif Myanmar'; src: url('/assets/fonts/NotoSerifMyanmar.ttf') format('truetype'); font-weight: 100 900; font-display: swap; }
+    @font-face { font-family: 'Padauk'; src: url('/assets/fonts/Padauk.ttf') format('truetype'); font-weight: 100 900; font-display: swap; }
+
+    :root {
+      --bg: #0c0906;
+      --surface: #16100a;
+      --surface-2: #1f170f;
+      --surface-3: #2a1f14;
+      --border: #3a2b1c;
+      --gold: #cf8a27;
+      --gold-hi: #f0b350;
+      --rust: #a63d1a;
+      --text: #f7f1e8;
+      --text-2: #cfc1ac;
+      --muted: #92816b;
+      --radius-lg: 18px;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0;
+      background: radial-gradient(circle at top, #1b130b 0%, var(--bg) 55%);
+      color: var(--text);
+      font-family: 'Noto Sans Myanmar', system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .shell { max-width: 560px; margin: 0 auto; padding: 12px 12px 64px; }
+
+    .brand-bar { display: flex; align-items: center; justify-content: space-between; padding: 4px 2px 12px; gap: 8px; }
+    .brand-title { font-size: 23px; font-weight: 800; color: #faf3e8; font-family: 'Noto Serif Myanmar', Georgia, serif; letter-spacing: 0.2px; }
+    .server-btn {
+      display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 999px;
+      background: rgba(34, 197, 94, 0.12); border: 1px solid rgba(34, 197, 94, 0.36);
+      color: #86efac; font-size: 11px; font-weight: 700; cursor: pointer; font-family: inherit;
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+
+    .step-nav {
+      display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 16px; padding: 8px; margin-bottom: 12px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.35);
+    }
+    .step-indicator { font-size: 12.5px; color: var(--text-2); font-weight: 600; text-align: center; white-space: nowrap; }
+
+    .btn {
+      appearance: none; border: 1px solid var(--border); background: var(--surface-2);
+      color: var(--text); border-radius: 12px; padding: 11px 14px;
+      font-size: 13.5px; font-weight: 700; font-family: inherit; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      text-decoration: none; transition: transform 0.12s, filter 0.15s, border-color 0.15s;
+    }
+    .btn:active:not(:disabled) { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.36; cursor: not-allowed; }
+    .btn-gold { background: linear-gradient(180deg, #e4a138 0%, #c17c1a 100%); color: #fffaf2; border-color: #f0b95d; text-shadow: 0 1px 2px rgba(0,0,0,0.28); }
+    .btn-dark { background: #140f09; border-color: #3f301f; color: #f3eadc; }
+    .btn-dark:hover:not(:disabled) { border-color: var(--gold); }
+    .btn-export {
+      width: 100%; padding: 15px 18px; font-size: 15.5px; border-radius: 14px;
+      background: linear-gradient(180deg, #bd4820 0%, #943312 100%);
+      border: 1px solid #df693e; color: #fff;
+      box-shadow: 0 8px 24px rgba(166, 61, 26, 0.38);
+    }
+    .btn-sm { padding: 7px 12px; font-size: 12px; border-radius: 10px; }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius-lg); padding: 14px; margin-bottom: 12px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.34);
+    }
+    .sticky-preview {
+      position: sticky; top: 8px; z-index: 30;
+      backdrop-filter: blur(14px); background: rgba(22, 16, 10, 0.93);
+    }
+    .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+    .card-title { display: flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 700; }
+    .step-badge {
+      width: 26px; height: 26px; border-radius: 8px;
+      background: linear-gradient(180deg, #e5a239, #bc7617);
+      color: #fff; font-size: 13px; font-weight: 800;
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+
+    .preview-stage {
+      position: relative; width: 100%; aspect-ratio: 16 / 9;
+      border-radius: 13px; overflow: hidden; background: #070503;
+      border: 1px solid rgba(255,255,255,0.1); touch-action: none; user-select: none;
+    }
+    canvas#previewCanvas { width: 100%; height: 100%; display: block; cursor: grab; }
+    canvas#previewCanvas.dragging { cursor: grabbing; }
+    .ratio-tag {
+      position: absolute; top: 9px; right: 9px;
+      background: rgba(12,9,6,0.72); border: 1px solid rgba(255,255,255,0.16);
+      color: #fff; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; pointer-events: none;
+    }
+    .drag-hint-pill {
+      position: absolute; top: 9px; left: 9px;
+      background: rgba(240,179,80,0.92); color: #160e05;
+      font-size: 10.5px; font-weight: 800; padding: 3px 9px; border-radius: 999px;
+      pointer-events: none; opacity: 0; transition: opacity 0.2s;
+    }
+    .drag-hint-pill.show { opacity: 1; }
+
+    .timeline { display: flex; align-items: center; gap: 10px; margin: 11px 0; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    input[type="range"] { -webkit-appearance: none; appearance: none; background: #302418; height: 5px; border-radius: 999px; outline: none; cursor: pointer; }
+    .timeline input[type="range"] { flex: 1; }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%;
+      background: var(--gold-hi); border: 2px solid #fff4dc; box-shadow: 0 2px 6px rgba(0,0,0,0.5);
+    }
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+
+    .dropzone {
+      border: 1.5px dashed #634b30; border-radius: 15px; padding: 26px 16px;
+      text-align: center; background: rgba(255,255,255,0.015); cursor: pointer; display: block;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .dropzone:hover, .dropzone.dragover { border-color: var(--gold-hi); background: rgba(207,138,39,0.08); }
+    .muted { color: var(--muted); font-size: 12.5px; line-height: 1.55; }
+    .sub-label { font-size: 13.5px; font-weight: 700; color: #f0e6d8; }
+
+    .carousel-head { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 8px; }
+    .arrow-group { display: flex; gap: 6px; }
+    .arrow-btn {
+      width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text-2);
+      display: inline-flex; align-items: center; justify-content: center; cursor: pointer; font-size: 13px;
+    }
+    .h-scroll { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 8px; scroll-behavior: smooth; scrollbar-width: thin; scrollbar-color: var(--gold) var(--surface-2); }
+
+    .bg-card {
+      flex: 0 0 144px; border-radius: 13px; border: 2px solid var(--border);
+      background: var(--surface-2); overflow: hidden; cursor: pointer; padding: 0;
+      text-align: left; color: var(--text); font-family: inherit;
+    }
+    .bg-card.active { border-color: var(--gold-hi); box-shadow: 0 0 0 2px rgba(240,179,80,0.22); }
+    .bg-card img { width: 100%; height: 82px; object-fit: cover; display: block; }
+    .bg-card-label { padding: 7px 8px; font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .theme-card {
+      flex: 0 0 124px; border-radius: 13px; border: 2px solid var(--border);
+      background: var(--surface-2); padding: 8px; cursor: pointer; text-align: left; color: var(--text); font-family: inherit;
+    }
+    .theme-card.active { border-color: var(--gold-hi); background: rgba(207,138,39,0.13); }
+    .theme-swatch { width: 100%; height: 54px; border-radius: 9px; margin-bottom: 7px; border: 1px solid rgba(255,255,255,0.12); }
+    .theme-name { font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .tpl-card {
+      flex: 0 0 106px; border-radius: 13px; border: 2px solid var(--border);
+      background: var(--surface-2); padding: 8px 7px; cursor: pointer; text-align: center; color: var(--text); font-family: inherit;
+    }
+    .tpl-card.active { border-color: var(--gold-hi); background: rgba(207,138,39,0.13); }
+    .tpl-thumb { width: 100%; height: 52px; border-radius: 8px; background: linear-gradient(135deg, #5c2e0a 0%, #cf8a27 100%); margin-bottom: 6px; overflow: hidden; }
+    .tpl-name { font-size: 11px; font-weight: 600; }
+
+    .status-strip { background: #130e08; border: 1px solid var(--border); border-radius: 13px; padding: 11px 12px; margin-top: 10px; }
+    .pill-tag { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; background: var(--surface-3); border: 1px solid var(--border); font-size: 11.5px; color: var(--text-2); }
+
+    .acc-card { background: #140f09; border: 1px solid var(--border); border-radius: 14px; margin-bottom: 9px; overflow: hidden; }
+    .acc-card.on { border-color: rgba(240,179,80,0.48); }
+    .acc-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px; cursor: pointer; }
+    .acc-info { flex: 1; min-width: 0; }
+    .acc-title { font-size: 13.5px; font-weight: 700; }
+    .acc-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+    .acc-controls { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .switch-state-pill { font-size: 11px; padding: 4px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--muted); white-space: nowrap; }
+    .acc-card.on .switch-state-pill { border-color: rgba(240,179,80,0.5); color: var(--gold-hi); background: rgba(207,138,39,0.14); }
+    .chevron-btn {
+      width: 26px; height: 26px; border-radius: 50%; background: var(--gold); color: #1a1106;
+      border: none; display: inline-flex; align-items: center; justify-content: center;
+      font-size: 11px; font-weight: 900; cursor: pointer; transition: transform 0.2s;
+    }
+    .acc-card.open .chevron-btn { transform: rotate(180deg); }
+
+    .ios-switch { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+    .ios-switch input { display: none; }
+    .ios-track { width: 44px; height: 24px; border-radius: 999px; background: #3d3124; position: relative; transition: background 0.2s; }
+    .ios-track::after { content: ""; position: absolute; width: 18px; height: 18px; border-radius: 50%; background: #fff; top: 3px; left: 3px; transition: transform 0.2s; }
+    .ios-switch input:checked + .ios-track { background: var(--gold); }
+    .ios-switch input:checked + .ios-track::after { transform: translateX(20px); }
+    .ios-text { font-size: 12px; font-weight: 600; color: var(--text-2); min-width: 24px; }
+    .acc-body { display: none; padding: 12px; border-top: 1px solid rgba(255,255,255,0.06); }
+    .acc-card.open .acc-body { display: block; }
+
+    .field-block { margin-bottom: 14px; }
+    .field-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 7px; }
+    .field-label { font-size: 14px; font-weight: 700; }
+    .adjust-btn {
+      padding: 6px 12px; border-radius: 999px; border: 1px solid var(--gold);
+      background: rgba(207,138,39,0.1); color: var(--gold-hi); font-size: 12px;
+      font-weight: 700; cursor: pointer; font-family: inherit;
+    }
+    .text-input {
+      width: 100%; background: #130e08; border: 1px solid var(--border); color: #fff;
+      border-radius: 12px; padding: 13px 14px; font-size: 15px; font-family: inherit; outline: none;
+    }
+    .text-input:focus { border-color: var(--gold-hi); }
+    .adjust-drawer { margin-top: 8px; padding: 12px; border-radius: 12px; background: #120d07; border: 1px solid rgba(240,179,80,0.35); display: none; }
+    .adjust-drawer.open { display: block; }
+    .adj-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .adj-item label { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 5px; }
+    .adj-item input[type="range"] { width: 100%; }
+    .adj-item input[type="color"] { width: 100%; height: 32px; border: 1px solid var(--border); background: var(--surface-2); border-radius: 8px; }
+
+    .font-item {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 11px 13px; background: #130e08; border: 1.5px solid var(--border);
+      border-radius: 13px; margin-bottom: 8px; cursor: pointer;
+    }
+    .font-item.active { border-color: var(--gold-hi); background: rgba(207,138,39,0.12); }
+    .font-preview-left { display: flex; align-items: center; gap: 10px; }
+    .font-sample { font-size: 19px; font-weight: 700; }
+    .font-meta { font-size: 12.5px; color: var(--text-2); }
+    .builtin-pill { font-size: 10.5px; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(240,179,80,0.45); color: var(--gold-hi); margin-left: 5px; }
+    .del-font-btn { padding: 6px 11px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-2); font-size: 11.5px; cursor: pointer; font-family: inherit; }
+    .del-font-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    .res-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; background: #120d08; border: 1px solid var(--border); border-radius: 13px; padding: 5px; margin-bottom: 12px; }
+    .res-btn { border: 1px solid transparent; background: transparent; color: var(--muted); border-radius: 9px; padding: 10px 6px; font-size: 11.5px; font-weight: 700; cursor: pointer; font-family: inherit; text-align: center; line-height: 1.35; }
+    .res-btn.active { background: var(--surface-3); border-color: var(--gold); color: #fff; }
+    .stat-card { background: #130e08; border: 1px solid var(--border); border-radius: 14px; padding: 14px; }
+    .stat-num { font-size: 20px; font-weight: 800; margin-bottom: 4px; }
+
+    .progress-panel { margin-top: 12px; padding: 13px; border-radius: 14px; background: #130e08; border: 1px solid rgba(240,179,80,0.4); }
+    .prog-bar { width: 100%; height: 9px; background: #2b2014; border-radius: 999px; overflow: hidden; margin: 9px 0; }
+    .prog-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #cf8a27, #f5c368); transition: width 0.25s ease; }
+
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.78); backdrop-filter: blur(6px); z-index: 100; display: none; align-items: center; justify-content: center; padding: 16px; }
+    .modal-backdrop.open { display: flex; }
+    .modal-box { width: 100%; max-width: 480px; max-height: 82vh; background: var(--surface); border: 1px solid var(--gold); border-radius: 18px; display: flex; flex-direction: column; overflow: hidden; }
+    .modal-head { padding: 14px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+    .modal-list { padding: 10px 14px; overflow-y: auto; flex: 1; }
+    .drive-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); margin-bottom: 7px; cursor: pointer; font-size: 13px; }
+    .drive-row:hover { border-color: var(--gold-hi); }
+
+    .notice-box { background: rgba(207,138,39,0.08); border: 1px solid rgba(207,138,39,0.28); border-radius: 12px; padding: 10px 12px; font-size: 12px; color: var(--text-2); line-height: 1.55; }
+    
+    .workspace-grid { display: block; }
+    @media (min-width: 920px) {
+      .shell { max-width: 1180px; padding: 16px 24px 64px; }
+      .workspace-grid { display: grid; grid-template-columns: 1.05fr 1fr; gap: 18px; align-items: start; }
+      .preview-col { position: sticky; top: 14px; }
+      .sticky-preview { position: static; }
+    }
+    .toast-wrap {
+      position: fixed; bottom: 20px; right: 16px; z-index: 9999;
+      display: flex; flex-direction: column; gap: 8px; max-width: 340px; pointer-events: none;
+    }
+    .toast-item {
+      background: rgba(24, 17, 10, 0.96); border: 1px solid var(--gold); color: var(--text);
+      padding: 11px 14px; border-radius: 12px; font-size: 12.5px; font-weight: 600;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.55); backdrop-filter: blur(10px);
+      animation: toastIn 0.22s ease; pointer-events: auto; line-height: 1.45;
+    }
+    .toast-item.err { border-color: #ef4444; color: #fecaca; }
+    .toast-item.ok { border-color: #22c55e; color: #dcfce7; }
+    @keyframes toastIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    .hidden { display: none !important; }
+
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="brand-bar">
+      <div class="brand-title">Dhamma Studio Hub</div>
+      <div class="server-btn"><span class="dot"></span><span id="gpuLabel">Colab FFmpeg Ready</span></div>
+    </div>
+
+    <div class="step-nav">
+      <button class="btn btn-dark btn-sm" id="btnBack">← Back · နောက်သို့</button>
+      <div class="step-indicator" id="stepIndicator">အဆင့် 1 / 4 · အသံဖိုင် ရွေး</div>
+      <button class="btn btn-gold btn-sm" id="btnNext">Next · ရှေ့သို့ →</button>
+    </div>
+
+    <div class="workspace-grid">
+      <div class="preview-col">
+        <div class="card sticky-preview">
+      <div class="card-head" style="margin-bottom:8px;flex-wrap:wrap;gap:6px;">
+        <div class="card-title">👀 Live Preview</div>
+        <div style="display:flex;gap:4px;align-items:center;" id="ratioGroup">
+          <button class="btn btn-gold btn-sm" data-ratio="16:9" style="padding:4px 8px;font-size:11px;">16:9 YT</button>
+          <button class="btn btn-dark btn-sm" data-ratio="9:16" style="padding:4px 8px;font-size:11px;">9:16 TikTok</button>
+          <button class="btn btn-dark btn-sm" data-ratio="1:1" style="padding:4px 8px;font-size:11px;">1:1 FB</button>
+          <button class="btn btn-dark btn-sm" id="btnOpenProfiles" title="Multi-Channel Profiles (YT / TikTok / FB)" style="padding:4px 9px;font-size:11px;border-color:var(--gold);color:var(--gold-hi);">🗂️ Profiles</button>
+          <button class="btn btn-dark btn-sm" id="btnSafeZone" title="TikTok/YT Safe Zone မျဉ်းကြောင်း" style="padding:4px 8px;font-size:11px;">📐</button>
+        </div>
+      </div>
+      <div class="preview-stage">
+        <canvas id="previewCanvas" width="1280" height="720"></canvas>
+        <div class="ratio-tag">16:9</div>
+        <div class="drag-hint-pill" id="dragHint">✋ ရွှေ့နေသည်...</div>
+      </div>
+      <div class="timeline">
+        <span id="timeCur">0:00</span>
+        <input type="range" id="seekBar" min="0" max="1000" value="0" />
+        <span id="timeDur">0:00</span>
+      </div>
+      <div class="two-col">
+        <button class="btn btn-gold" id="btnPlay">▶ Play Preview</button>
+        <button class="btn btn-dark" id="btnThumb">📸 Thumbnail</button>
+      </div>
+    </div>
+
+      </div>
+      <div class="controls-col">
+    <!-- STEP 1: AUDIO -->
+    <div class="card step-panel" data-step="1">
+      <div class="card-head"><div class="card-title"><span class="step-badge">1</span> အသံဖိုင် ရွေးပါ</div></div>
+      <p class="muted" style="margin:0 0 12px;">တရားတော် အသံဖိုင် — ၁ နာရီ၊ ၂ နာရီ ရှည်လည်း 5MB Chunk Upload (သို့) Google Drive Direct ဖြင့် စက္ကန့်ပိုင်းအတွင်း Export ထုတ်နိုင်ပါသည်။</p>
+
+      <label class="dropzone" id="audioDropzone">
+        <input type="file" id="audioFileInput" accept="audio/*,.mp3,.m4a,.wav,.ogg,.aac" multiple class="hidden" />
+        <div style="font-size:32px;margin-bottom:8px;">🎧</div>
+        <div style="font-size:15px;font-weight:700;margin-bottom:4px;" id="audioTitleLabel">ဒီမှာ နှိပ်ပြီး အသံဖိုင် ရွေးပါ</div>
+        <div class="muted" id="audioMetaLabel">MP3, M4A, WAV, OGG · 5MB Chunked Upload</div>
+      </label>
+
+      <div style="margin-top:11px;">
+        <button class="btn btn-dark" id="btnOpenDrive" style="width:100%;">
+          📁 Google Drive ထဲက အသံဖိုင် တိုက်ရိုက်ရွေးမယ် (Upload မစောင့်ရ)
+        </button>
+      </div>
+      <div id="audioUploadStatus" class="notice-box hidden" style="margin-top:10px;"></div>
+
+      <!-- Multi-Shorts / Reels Batch Clip Cutter (v14) -->
+      <div class="status-strip" style="margin-top:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;gap:6px;">
+          <span style="font-size:12.5px;font-weight:700;color:var(--gold-hi);">✂️ Multi-Shorts Batch Cutter (တရားတို ဖြတ်ထုတ်ရန်)</span>
+          <button class="btn btn-dark btn-sm" id="btnAddClipQueue" style="padding:4px 9px;font-size:11px;border-color:var(--gold);color:var(--gold-hi);">➕ Clip ထည့်မယ်</button>
+        </div>
+        <div class="two-col">
+          <div><label class="muted" style="font-size:11px;display:block;margin-bottom:4px;">စတင်ချိန် (ဥပမာ 05:20)</label><input class="text-input" id="inClipStart" placeholder="00:00 (အစမှ)" style="padding:8px 10px;font-size:13px;" /></div>
+          <div><label class="muted" style="font-size:11px;display:block;margin-bottom:4px;">ပြီးဆုံးချိန် (ဥပမာ 06:50)</label><input class="text-input" id="inClipEnd" placeholder="အဆုံးထိ" style="padding:8px 10px;font-size:13px;" /></div>
+        </div>
+        <div id="clipQueueWrap" class="hidden" style="margin-top:9px;">
+          <div id="clipQueueList" style="display:flex;flex-direction:column;gap:5px;margin-bottom:8px;"></div>
+          <button class="btn btn-gold btn-sm" id="btnExportMultiShorts" style="width:100%;">🎬 Shorts <span id="clipQueueCnt">0</span> ပုဒ်လုံး တစ်ပြိုင်နက် Export ထုတ်မယ်</button>
+        </div>
+      </div>
+
+      <!-- Ambient BGM Mixer -->
+      <div class="status-strip" style="margin-top:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;">
+          <span style="font-size:12.5px;font-weight:700;color:var(--text-2);">🎵 နောက်ခံ BGM / မိုးသံ / တောသံ (Optional)</span>
+          <span class="muted" style="font-size:11px;" id="bgmStatusTxt">မထည့်ရသေးပါ</span>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <label class="btn btn-dark btn-sm" style="cursor:pointer;white-space:nowrap;">🎶 BGM တင်မယ်<input type="file" id="bgmFileInput" accept="audio/*,.mp3,.m4a,.wav" class="hidden" /></label>
+          <div style="flex:1;">
+            <div class="muted" style="font-size:10.5px;">BGM အသံအတိုးအကျယ်: <span id="bgmVolTxt">12%</span></div>
+            <input type="range" id="bgmVolRange" min="3" max="35" value="12" style="width:100%;" />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- STEP 2: BACKGROUND & DESIGN -->
+    <div class="card step-panel hidden" data-step="2">
+      <div class="card-head"><div class="card-title"><span class="step-badge">2</span> Background Cover &amp; ဒီဇိုင်း</div></div>
+
+      <div class="carousel-head">
+        <div class="sub-label">Background Cover ရွေးပါ (၂၀ မျိုး)</div>
+        <div class="arrow-group">
+          <button class="arrow-btn" onclick="scrollCarousel('bgCarousel', -220)">‹</button>
+          <button class="arrow-btn" onclick="scrollCarousel('bgCarousel', 220)">›</button>
+        </div>
+      </div>
+      <div class="h-scroll" id="bgCarousel">
+        <button class="bg-card active" data-bg="pagoda"><img src="/assets/bg_pagoda.jpg" alt="pagoda" loading="lazy" /><div class="bg-card-label">🛕 ရွှေတိဂုံ · ဆည်းဆာ</div></button>
+        <button class="bg-card" data-bg="ubein"><img src="/assets/bg_ubein.jpg" alt="ubein" loading="lazy" /><div class="bg-card-label">🌉 ဦးပိန်တံတား · မန္တလေး</div></button>
+        <button class="bg-card" data-bg="inle"><img src="/assets/bg_inle.jpg" alt="inle" loading="lazy" /><div class="bg-card-label">🚣 အင်းလေး · တံငါသည်</div></button>
+        <button class="bg-card" data-bg="kyaiktiyo"><img src="/assets/bg_kyaiktiyo.jpg" alt="kyaiktiyo" loading="lazy" /><div class="bg-card-label">⛰️ ကျိုက်ထီးရိုး · ရွှေ</div></button>
+        <button class="bg-card" data-bg="bagan"><img src="/assets/bg_bagan.jpg" alt="bagan" loading="lazy" /><div class="bg-card-label">🌅 ပုဂံ · နေဝင်ချိန်</div></button>
+        <button class="bg-card" data-bg="buddha"><img src="/assets/bg_buddha.jpg" alt="buddha" loading="lazy" /><div class="bg-card-label">🙏 ရွှေရုပ်ပွားတော် · ဘုရားခန်း</div></button>
+        <button class="bg-card" data-bg="lotus_pond"><img src="/assets/bg_lotus_pond.jpg" alt="lotus_pond" loading="lazy" /><div class="bg-card-label">🪷 ကြာကန် · ငြိမ်းအေးခြင်း</div></button>
+        <button class="bg-card" data-bg="forest_mist"><img src="/assets/bg_forest_mist.jpg" alt="forest_mist" loading="lazy" /><div class="bg-card-label">🌲 တောရိပ် · မြူခိုး</div></button>
+        <button class="bg-card" data-bg="monastery"><img src="/assets/bg_monastery.jpg" alt="monastery" loading="lazy" /><div class="bg-card-label">🏛️ ဘုန်းကြီးကျောင်း · ရှေးဟောင်း</div></button>
+        <button class="bg-card" data-bg="candle"><img src="/assets/bg_candle.jpg" alt="candle" loading="lazy" /><div class="bg-card-label">🕯️ ဆီမီး · ပူဇော်ခြင်း</div></button>
+        <button class="bg-card" data-bg="mountain_dawn"><img src="/assets/bg_mountain_dawn.jpg" alt="mountain_dawn" loading="lazy" /><div class="bg-card-label">🏔️ တောင်တန်း · မနက်ခင်း</div></button>
+        <button class="bg-card" data-bg="bamboo"><img src="/assets/bg_bamboo.jpg" alt="bamboo" loading="lazy" /><div class="bg-card-label">🎋 ဝါးတော · တရားရိပ်</div></button>
+        <button class="bg-card" data-bg="waterfall"><img src="/assets/bg_waterfall.jpg" alt="waterfall" loading="lazy" /><div class="bg-card-label">💧 ရေတံခွန် · တောတွင်း</div></button>
+        <button class="bg-card" data-bg="fullmoon"><img src="/assets/bg_fullmoon.jpg" alt="fullmoon" loading="lazy" /><div class="bg-card-label">🌕 လပြည့်ည · ငြိမ်းချမ်းခြင်း</div></button>
+        <button class="bg-card" data-bg="bodhi"><img src="/assets/bg_bodhi.jpg" alt="bodhi" loading="lazy" /><div class="bg-card-label">🌳 ဗောဓိညောင်ပင် · အရိပ်</div></button>
+        <button class="bg-card" data-bg="river_calm"><img src="/assets/bg_river_calm.jpg" alt="river_calm" loading="lazy" /><div class="bg-card-label">🌊 ဧရာဝတီ · ဆည်းဆာ</div></button>
+        <button class="bg-card" data-bg="clouds_gold"><img src="/assets/bg_clouds_gold.jpg" alt="clouds_gold" loading="lazy" /><div class="bg-card-label">☁️ ရွှေတိမ်တိုက် · ကောင်းကင်</div></button>
+        <button class="bg-card" data-bg="zen_stones"><img src="/assets/bg_zen_stones.jpg" alt="zen_stones" loading="lazy" /><div class="bg-card-label">🪨 တရားထိုင် · ကျောက်တုံး</div></button>
+        <button class="bg-card" data-bg="incense"><img src="/assets/bg_incense.jpg" alt="incense" loading="lazy" /><div class="bg-card-label">🪔 အမွှေးတိုင် · မီးခိုးငွေ့</div></button>
+        <button class="bg-card" data-bg="royal_dark"><img src="/assets/bg_royal_dark.jpg" alt="royal_dark" loading="lazy" /><div class="bg-card-label">✨ ရွှေနက် · ကနုတ်နောက်ခံ</div></button>
+      </div>
+
+      <div class="two-col" style="margin-top:10px;">
+        <label class="btn btn-dark" style="cursor:pointer;">🖼️ ကိုယ်ပိုင် ပုံ တင်မယ်<input type="file" id="bgImgInput" accept="image/*" class="hidden" /></label>
+        <label class="btn btn-gold" style="cursor:pointer;">🎞️ Video Cover တင်မယ်<input type="file" id="bgVidInput" accept="video/*" class="hidden" /></label>
+      </div>
+      <div style="margin-top:8px;">
+        <label class="btn btn-dark btn-sm" style="width:100%;cursor:pointer;border-color:var(--gold);color:var(--gold-hi);">
+          🖼️🖼️ Multi-Image Slideshow (ပုံ ၅–၁၀ ပုံ တင်ပြီး အလှည့်ကျပြမယ်)
+          <input type="file" id="bgSlideshowInput" accept="image/*" multiple class="hidden" />
+        </label>
+      </div>
+
+      <div class="status-strip">
+        <div style="font-weight:700;font-size:13.5px;margin-bottom:7px;" id="coverModeTitle">🖼️ ပုံ Cover သုံးထားတယ်</div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+          <span class="pill-tag" id="coverTypeBadge">Preset HD</span>
+          <span class="pill-tag" id="coverDescBadge">🖼️ ပုံကို အသံကုန်တဲ့အထိ ပြမယ်</span>
+        </div>
+        <label class="ios-switch">
+          <input type="checkbox" id="chkCoverZoom" />
+          <span class="ios-track"></span>
+          <span class="ios-text" id="zoomLabel">🔍 Cover Zoom ပိတ်</span>
+        </label>
+        <div class="muted" style="margin-top:9px;font-size:11.5px;">
+          🎞️ Video Cover ဆိုရင် — Video ရဲ့ ကိုယ်ပိုင် အသံကို လုံးဝ မသုံးဘူး (mute)။ တရား အသံကပဲ ထွက်မယ်။ Video က တိုရင် အသံ မကုန်မချင်း အစကနေ ပြန် Loop ပတ်မယ်။
+        </div>
+      </div>
+
+      <div class="carousel-head">
+        <div class="sub-label">Theme ရွေးပါ (၂၀ မျိုး)</div>
+        <div class="arrow-group">
+          <button class="arrow-btn" onclick="scrollCarousel('themeCarousel', -200)">‹</button>
+          <button class="arrow-btn" onclick="scrollCarousel('themeCarousel', 200)">›</button>
+        </div>
+      </div>
+      <div class="h-scroll" id="themeCarousel">
+        <button class="theme-card active" data-theme="gold"><div class="theme-swatch" style="background:linear-gradient(135deg,#662f08,#df9326);"></div><div class="theme-name">🟠 ရွှေ · အညို</div></button>
+        <button class="theme-card" data-theme="forest"><div class="theme-swatch" style="background:linear-gradient(135deg,#173f10,#5ea31c);"></div><div class="theme-name">🌲 တောရိပ်</div></button>
+        <button class="theme-card" data-theme="lotus"><div class="theme-swatch" style="background:linear-gradient(135deg,#69123f,#d92b7e);"></div><div class="theme-name">🪷 ကြာပန်း</div></button>
+        <button class="theme-card" data-theme="night"><div class="theme-swatch" style="background:linear-gradient(135deg,#10192b,#384b68);"></div><div class="theme-name">🌙 ညဘက်</div></button>
+        <button class="theme-card" data-theme="crimson"><div class="theme-swatch" style="background:linear-gradient(135deg,#4f0d12,#b93524);"></div><div class="theme-name">🏮 သင်္ကန်းရောင်</div></button>
+        <button class="theme-card" data-theme="saffron"><div class="theme-swatch" style="background:linear-gradient(135deg,#7c3a04,#f59e0b);"></div><div class="theme-name">🧡 ကသစ်ရွှေဝါ</div></button>
+        <button class="theme-card" data-theme="emerald"><div class="theme-swatch" style="background:linear-gradient(135deg,#064e3b,#10b981);"></div><div class="theme-name">💚 မြစိမ်း</div></button>
+        <button class="theme-card" data-theme="royal"><div class="theme-swatch" style="background:linear-gradient(135deg,#1e1b4b,#4f46e5);"></div><div class="theme-name">💙 နီလာပြာ</div></button>
+        <button class="theme-card" data-theme="amber"><div class="theme-swatch" style="background:linear-gradient(135deg,#78200d,#ea580c);"></div><div class="theme-name">🌅 ဆည်းဆာ</div></button>
+        <button class="theme-card" data-theme="sandalwood"><div class="theme-swatch" style="background:linear-gradient(135deg,#4a3222,#b07d56);"></div><div class="theme-name">🪵 စန္ဒကူး</div></button>
+        <button class="theme-card" data-theme="jade"><div class="theme-swatch" style="background:linear-gradient(135deg,#115e59,#14b8a6);"></div><div class="theme-name">🍵 ကျောက်စိမ်း</div></button>
+        <button class="theme-card" data-theme="ivory"><div class="theme-swatch" style="background:linear-gradient(135deg,#44403c,#d6d3d1);"></div><div class="theme-name">🤍 ဆင်စွယ်ဖြူ</div></button>
+        <button class="theme-card" data-theme="rose"><div class="theme-swatch" style="background:linear-gradient(135deg,#881337,#f43f5e);"></div><div class="theme-name">🌸 နှင်းဆီ</div></button>
+        <button class="theme-card" data-theme="indigo"><div class="theme-swatch" style="background:linear-gradient(135deg,#0c4a6e,#0284c7);"></div><div class="theme-name">🌌 မိုးကောင်းကင်</div></button>
+        <button class="theme-card" data-theme="bronze"><div class="theme-swatch" style="background:linear-gradient(135deg,#451a03,#b45309);"></div><div class="theme-name">🥉 ကြေးဝါ</div></button>
+        <button class="theme-card" data-theme="bamboo"><div class="theme-swatch" style="background:linear-gradient(135deg,#365314,#84cc16);"></div><div class="theme-name">🎋 ဝါးစိမ်း</div></button>
+        <button class="theme-card" data-theme="plum"><div class="theme-swatch" style="background:linear-gradient(135deg,#581c87,#a855f7);"></div><div class="theme-name">🍇 ခရမ်းရင့်</div></button>
+        <button class="theme-card" data-theme="silver"><div class="theme-swatch" style="background:linear-gradient(135deg,#1e293b,#94a3b8);"></div><div class="theme-name">🪙 ငွေရောင်</div></button>
+        <button class="theme-card" data-theme="ruby"><div class="theme-swatch" style="background:linear-gradient(135deg,#7f1d1d,#dc2626);"></div><div class="theme-name">❤️ ပတ္တမြား</div></button>
+        <button class="theme-card" data-theme="obsidian"><div class="theme-swatch" style="background:linear-gradient(135deg,#09090b,#d4af37);"></div><div class="theme-name">🖤 နက်ရွှေ</div></button>
+      </div>
+
+      <div class="carousel-head">
+        <div class="sub-label">Template ပုံစံ (၂၀ မျိုး)</div>
+        <div class="arrow-group">
+          <button class="arrow-btn" onclick="scrollCarousel('tplCarousel', -200)">‹</button>
+          <button class="arrow-btn" onclick="scrollCarousel('tplCarousel', 200)">›</button>
+        </div>
+      </div>
+      <div class="h-scroll" id="tplCarousel">
+        <button class="tpl-card active" data-tpl="classic"><div class="tpl-thumb"><svg viewBox="0 0 100 52" width="100%" height="100%"><rect x="6" y="7" width="88" height="38" rx="6" fill="rgba(0,0,0,0.35)" stroke="#ffd585" stroke-width="1.5"/><rect x="13" y="16" width="46" height="5" rx="2" fill="#fff"/><rect x="13" y="25" width="32" height="3.5" rx="1.5" fill="#ffd98e"/><rect x="68" y="13" width="19" height="19" rx="5" fill="#fff3d6" opacity="0.85"/></svg></div><div class="tpl-name">Classic Frame</div></button>
+        <button class="tpl-card" data-tpl="center"><div class="tpl-thumb"><svg viewBox="0 0 100 52" width="100%" height="100%"><line x1="25" y1="14" x2="75" y2="14" stroke="#ffd585" stroke-width="1.2"/><rect x="20" y="21" width="60" height="5" rx="2" fill="#fff"/><rect x="30" y="30" width="40" height="3.5" rx="1.5" fill="#ffd98e"/><line x1="25" y1="39" x2="75" y2="39" stroke="#ffd585" stroke-width="1.2"/></svg></div><div class="tpl-name">Center Title</div></button>
+        <button class="tpl-card" data-tpl="lower"><div class="tpl-thumb"><svg viewBox="0 0 100 52" width="100%" height="100%"><rect x="0" y="30" width="100" height="22" fill="rgba(0,0,0,0.65)"/><rect x="0" y="30" width="100" height="2" fill="#f5b850"/><rect x="10" y="35" width="50" height="4.5" rx="2" fill="#fff"/><rect x="10" y="42" width="34" height="3" rx="1.5" fill="#ffd98e"/></svg></div><div class="tpl-name">Lower Third</div></button>
+        <button class="tpl-card" data-tpl="quote"><div class="tpl-thumb"><svg viewBox="0 0 100 52" width="100%" height="100%"><rect x="12" y="6" width="76" height="40" rx="7" fill="rgba(0,0,0,0.4)" stroke="#ffd585" stroke-width="1.2"/><rect x="22" y="20" width="56" height="4.5" rx="2" fill="#fff"/><rect x="31" y="29" width="38" height="3" rx="1.5" fill="#ffd98e"/></svg></div><div class="tpl-name">Quote Style</div></button>
+        <button class="tpl-card" data-tpl="split"><div class="tpl-thumb"><svg viewBox="0 0 100 52" width="100%" height="100%"><rect x="0" y="0" width="50" height="52" fill="rgba(0,0,0,0.65)"/><line x1="50" y1="0" x2="50" y2="52" stroke="#f5b850" stroke-width="1.5"/><rect x="8" y="18" width="34" height="4.5" rx="2" fill="#fff"/><rect x="8" y="26" width="24" height="3" rx="1.5" fill="#ffd98e"/></svg></div><div class="tpl-name">Split Panel</div></button>
+        <button class="tpl-card" data-tpl="royal_arch"><div class="tpl-thumb"><svg viewBox="0 0 100 52" width="100%" height="100%"><path d="M10,46 L10,16 Q50,2 90,16 L90,46 Z" fill="rgba(0,0,0,0.45)" stroke="#ffd585" stroke-width="1.5"/><rect x="24" y="22" width="52" height="5" rx="2" fill="#fff"/><rect x="32" y="31" width="36" height="3" rx="1.5" fill="#ffd98e"/></svg></div><div class="tpl-name">Royal Arch</div></button>
+        <button class="tpl-card" data-tpl="minimal_line"><div class="tpl-thumb"><svg viewBox="0 0 100 52" width="100%" height="100%"><rect x="14" y="22" width="56" height="5" rx="2" fill="#fff"/><line x1="14" y1="31" x2="62" y2="31" stroke="#ffd585" stroke-width="1.5"/><rect x="14" y="35" width="36" height="3" rx="1.5" fill="#ffd98e"/></svg></div><div class="tpl-name">Minimal Line</div></button>
+        <button class="tpl-card" data-tpl="glass_card"><div class="tpl-thumb"><svg viewBox="0 0 100 52" width="100%" height="100%"><rect x="10" y="12" width="80" height="28" rx="10" fill="rgba(255,255,255,0.16)" stroke="rgba(255,255,255,0.45)" stroke-width="1"/><rect x="20" y="20" width="60" height="4.5" rx="2" fill="#fff"/><rect x="30" y="28" width="40" height="3" rx="1.5" fill="#ffd98e"/></svg></div><div class="tpl-name">Glass Card</div></button>
+        <button class="tpl-card" data-tpl="corner_l"><div class="tpl-thumb"><svg viewBox="0 0 100 52" width="100%" height="100%"><path d="M8,18 L8,8 L18,8 M82,8 L92,8 L92,18 M8,34 L8,44 L18,44 M82,44 L92,44 L92,34" fill="none" stroke="#ffd585" stroke-width="2"/><rect x="22" y="20" width="56" height="5" rx="2" fill="#fff"/><rect x="32" y="29" width="36" height="3" rx="1.5" fill="#ffd98e"/></svg></div><div class="tpl-name">Corner Kanote</div></button>
+        <button class="tpl-card" data-tpl="cinema_bar"><div class="tpl-thumb"><svg viewBox="0 0 100 52" width="100%" height="100%"><rect x="0" y="0" width="100" height="8" fill="#000"/><rect x="0" y="44" width="100" height="8" fill="#000"/><rect x="18" y="21" width="64" height="5" rx="2" fill="#fff"/><rect x="28" y="29" width="44" height="3" rx="1.5" fill="#ffd98e"/></svg></div><div class="tpl-name">Cinema Bars</div></button>
+        <button class="tpl-card" data-tpl="side_accent"><div class="tpl-thumb"><svg viewBox="0 0 100 52" width="100%" height="100%"><rect x="12" y="14" width="4" height="24" rx="2" fill="#ffd585"/><rect x="22" y="18" width="54" height="5" rx="2" fill="#fff"/><rect x="22" y="28" width="38" height="3.5" rx="1.5" fill="#ffd98e"/></svg></div><div class="tpl-name">Side Accent</div></button>
+        <button class="tpl-card" data-tpl="top_banner"><div class="tpl-thumb"><svg viewBox="0 0 100 52" width="100%" height="100%"><rect x="0" y="0" width="100" height="22" fill="rgba(0,0,0,0.65)"/><rect x="0" y="22" width="100" height="2" fill="#f5b850"/><rect x="20" y="7" width="60" height="4.5" rx="2" fill="#fff"/><rect x="30" y="14" width="40" height="3" rx="1.5" fill="#ffd98e"/></svg></div><div class="tpl-name">Top Banner</div></button>
+        <button class="tpl-card" data-tpl="float_pill"><div class="tpl-thumb"><svg viewBox="0 0 100 52" width="100%" height="100%"><rect x="10" y="18" width="80" height="20" rx="10" fill="rgba(0,0,0,0.58)" stroke="#ffd585" stroke-width="1.3"/><rect x="22" y="23" width="56" height="4.5" rx="2" fill="#fff"/><rect x="32" y="30" width="36" height="3" rx="1.5" fill="#ffd98e"/></svg></div><div class="tpl-name">Floating Pill</div></button>
+        <button class="tpl-card" data-tpl="double_ring"><div class="tpl-thumb"><svg viewBox="0 0 100 52" width="100%" height="100%"><rect x="4" y="4" width="92" height="44" rx="4" fill="none" stroke="#ffd585" stroke-width="1.5"/><rect x="8" y="8" width="84" height="36" rx="2" fill="none" stroke="#ffd585" stroke-width="0.8" opacity="0.7"/><rect x="22" y="21" width="56" height="4.5" rx="2" fill="#fff"/></svg></div><div class="tpl-name">Double Frame</div></button>
+        <button class="tpl-card" data-tpl="right_panel"><div class="tpl-thumb"><svg viewBox="0 0 100 52" width="100%" height="100%"><rect x="50" y="0" width="50" height="52" fill="rgba(0,0,0,0.65)"/><line x1="50" y1="0" x2="50" y2="52" stroke="#f5b850" stroke-width="1.5"/><rect x="58" y="18" width="34" height="4.5" rx="2" fill="#fff"/><rect x="58" y="26" width="24" height="3" rx="1.5" fill="#ffd98e"/></svg></div><div class="tpl-name">Right Panel</div></button>
+        <button class="tpl-card" data-tpl="lotus_crest"><div class="tpl-thumb"><svg viewBox="0 0 100 52" width="100%" height="100%"><circle cx="50" cy="13" r="4.5" fill="#ffd585"/><rect x="18" y="22" width="64" height="5" rx="2" fill="#fff"/><rect x="28" y="31" width="44" height="3" rx="1.5" fill="#ffd98e"/></svg></div><div class="tpl-name">Lotus Crest</div></button>
+        <button class="tpl-card" data-tpl="editorial"><div class="tpl-thumb"><svg viewBox="0 0 100 52" width="100%" height="100%"><rect x="8" y="26" width="64" height="18" rx="4" fill="rgba(0,0,0,0.58)"/><rect x="14" y="30" width="48" height="4.5" rx="2" fill="#fff"/><rect x="14" y="37" width="32" height="3" rx="1.5" fill="#ffd98e"/></svg></div><div class="tpl-name">Editorial</div></button>
+        <button class="tpl-card" data-tpl="golden_glow"><div class="tpl-thumb"><svg viewBox="0 0 100 52" width="100%" height="100%"><ellipse cx="50" cy="26" rx="38" ry="16" fill="rgba(240,179,80,0.28)"/><rect x="20" y="20" width="60" height="5" rx="2" fill="#fff"/><rect x="30" y="29" width="40" height="3" rx="1.5" fill="#ffd98e"/></svg></div><div class="tpl-name">Golden Glow</div></button>
+        <button class="tpl-card" data-tpl="pagoda_base"><div class="tpl-thumb"><svg viewBox="0 0 100 52" width="100%" height="100%"><polygon points="10,46 18,32 82,32 90,46" fill="rgba(0,0,0,0.62)" stroke="#ffd585" stroke-width="1.2"/><rect x="24" y="36" width="52" height="4" rx="2" fill="#fff"/></svg></div><div class="tpl-name">Pagoda Base</div></button>
+        <button class="tpl-card" data-tpl="clean_pure"><div class="tpl-thumb"><svg viewBox="0 0 100 52" width="100%" height="100%"><rect x="20" y="20" width="60" height="5" rx="2" fill="#fff"/><rect x="30" y="29" width="40" height="3.5" rx="1.5" fill="#ffd98e"/></svg></div><div class="tpl-name">Clean Pure</div></button>
+      </div>
+
+      <div style="margin:14px 0 16px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;">
+          <span class="sub-label">📐 Template Size — Template တစ်ခုလုံး အရွယ်အစား</span>
+          <span id="tplSizeVal" style="color:var(--gold-hi);font-weight:800;font-size:13.5px;">100%</span>
+        </div>
+        <input type="range" id="tplSizeRange" min="70" max="135" value="100" style="width:100%;" />
+      </div>
+
+      <!-- Soft Blend Backdrop (Buddha / Sayadaw Double Exposure) v13 -->
+      <div class="acc-card" id="accBlend">
+        <div class="acc-header" onclick="toggleAccordion('accBlend')">
+          <div class="acc-info"><div class="acc-title">🙏 နောက်ခံ အမှိန်ပုံ ပေါင်းစပ်ရန် (Soft Blend)</div><div class="acc-sub">ရှုခင်း/စေတီပေါ်တွင် ဘုရားပုံတော် (သို့) ဆရာတော်ပုံကို အမှိန်လေး ပေါင်းထည့်မည်</div></div>
+          <div class="acc-controls" onclick="event.stopPropagation()">
+            <span class="switch-state-pill" id="blendPill">Switch ပိတ်ထားပါပြီ</span>
+            <button class="chevron-btn" onclick="toggleAccordion('accBlend')">▼</button>
+            <label class="ios-switch"><input type="checkbox" id="swBlend" /><span class="ios-track"></span><span class="ios-text" id="swBlendLbl">ပိတ်</span></label>
+          </div>
+        </div>
+        <div class="acc-body">
+          <div class="two-col" style="margin-bottom:10px;">
+            <label class="btn btn-gold btn-sm" style="cursor:pointer;">🖼️ ဘုရား/ဆရာတော်ပုံ တင်မယ်<input type="file" id="blendFileInput" accept="image/*" class="hidden" /></label>
+            <button class="btn btn-dark btn-sm" id="btnBlendPresetBuddha" style="border-color:var(--gold);color:var(--gold-hi);">🙏 ဘုရားပုံတော် (Built-in)</button>
+          </div>
+          <div class="adj-grid">
+            <div class="adj-item"><label>အမှိန်အလင်း (Opacity): <span id="blendOpacityTxt">38%</span></label><input type="range" id="blendOpacity" min="10" max="85" value="38" /></div>
+            <div class="adj-item"><label>အရွယ်အစား (Size): <span id="blendScaleTxt">100%</span></label><input type="range" id="blendScale" min="55" max="150" value="100" /></div>
+            <div class="adj-item"><label>နေရာ (Position)</label><select class="text-input" id="blendPos" style="padding:6px 8px;font-size:12px;"><option value="center">အလယ် (Center)</option><option value="right">ညာဘက် (Right)</option><option value="left">ဘယ်ဘက် (Left)</option><option value="full">အပြည့် (Full)</option></select></div>
+            <div class="adj-item"><label>ပေါင်းစပ်ပုံ (Blend Mode)</label><select class="text-input" id="blendMode" style="padding:6px 8px;font-size:12px;"><option value="screen">✨ အလင်းဖောက် (Screen)</option><option value="soft-light">🌅 နူးညံ့စွာ (Soft Light)</option><option value="source-over">🌫️ ရိုးရိုးအမှိန် (Normal)</option></select></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4 Accordion Switch Cards -->
+      <div class="acc-card" id="accMonk">
+        <div class="acc-header" onclick="toggleAccordion('accMonk')">
+          <div class="acc-info"><div class="acc-title">🧘 ဆရာတော်ပုံ Overlay</div><div class="acc-sub">မထည့်ချင်ရင် Switch ပိတ်ထားပါ</div></div>
+          <div class="acc-controls" onclick="event.stopPropagation()">
+            <span class="switch-state-pill" id="monkPill">Switch ပိတ်ထားသည်</span>
+            <button class="chevron-btn" onclick="toggleAccordion('accMonk')">▼</button>
+            <label class="ios-switch"><input type="checkbox" id="swMonk" /><span class="ios-track"></span><span class="ios-text" id="swMonkLbl">ပိတ်</span></label>
+          </div>
+        </div>
+        <div class="acc-body">
+          <!-- Saved Sayadaw Library Carousel (Auto-loaded from Google Drive/DhammaStudioHub/Sayadaws) -->
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <span class="muted" style="font-size:11.5px;font-weight:700;color:var(--gold-hi);">🙏 ဆရာတော်ပုံ Library (တစ်ချက်နှိပ်ရွေးရန်)</span>
+            <button class="btn btn-dark btn-sm" id="btnRefreshSayadaws" style="padding:4px 9px;font-size:11px;">🔄 Refresh</button>
+          </div>
+          <div class="h-scroll" id="sayadawCarousel" style="margin-bottom:10px;">
+            <div class="muted" style="font-size:11.5px;padding:6px 0;">⏳ ဆရာတော်ပုံ Library ဖတ်နေသည်...</div>
+          </div>
+
+          <!-- Quick Famous Sayadaw Name Chips -->
+          <div class="muted" style="font-size:11px;margin-bottom:5px;">✨ နာမည်ကြီး ဆရာတော် ဘွဲ့တော် အမြန်ရွေးရန် (စာသားအလိုအလျောက်ဖြည့်ပေးမည်)</div>
+          <div class="h-scroll" id="famousSayadawChips" style="margin-bottom:10px;gap:6px;"></div>
+
+          <div class="two-col" style="margin-bottom:10px;">
+            <label class="btn btn-gold btn-sm" style="cursor:pointer;">📷 ပုံရွေးမယ် (တစ်ခါသုံး)<input type="file" id="monkFileInput" accept="image/*" class="hidden" /></label>
+            <select class="text-input" id="monkStyle" style="padding:7px 10px;font-size:12.5px;"><option value="circle">အဝိုင်း ရွှေဘောင်</option><option value="portrait">လေးထောင့်အဝိုင်း ရွှေဘောင်</option><option value="cutout">PNG Cutout</option></select>
+          </div>
+
+          <!-- Save Sayadaw Photo Permanently to Drive Library -->
+          <div class="status-strip" style="margin-top:0;margin-bottom:10px;padding:9px 10px;">
+            <div style="font-size:11.5px;font-weight:700;margin-bottom:6px;color:var(--text-2);">💾 ဆရာတော်ပုံကို Drive Library ထဲ အမြဲသိမ်းထားမယ်</div>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <input class="text-input" id="saveSayadawName" placeholder="ဥပမာ - သီတဂူဆရာတော်ဘုရားကြီး" style="padding:7px 10px;font-size:12px;flex:1;" />
+              <label class="btn btn-dark btn-sm" style="cursor:pointer;border-color:var(--gold);color:var(--gold-hi);white-space:nowrap;">
+                ⬆ ပုံသိမ်းမယ်
+                <input type="file" id="saveSayadawFile" accept="image/*" class="hidden" />
+              </label>
+            </div>
+          </div>
+
+          <div class="adj-grid">
+            <div class="adj-item"><label>အရွယ်အစား: <span id="monkSizeTxt">100%</span></label><input type="range" id="monkSize" min="55" max="165" value="100" /></div>
+            <div class="adj-item"><label>နေရာ (ဘယ် ↔ ညာ)</label><input type="range" id="monkX" min="12" max="88" value="82" /></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="acc-card" id="accLogo">
+        <div class="acc-header" onclick="toggleAccordion('accLogo')">
+          <div class="acc-info"><div class="acc-title">🏷️ Logo Upload</div><div class="acc-sub">မထည့်ချင်ရင် Switch ပိတ်ထားပါ</div></div>
+          <div class="acc-controls" onclick="event.stopPropagation()">
+            <span class="switch-state-pill" id="logoPill">Switch ပိတ်ထားသည်</span>
+            <button class="chevron-btn" onclick="toggleAccordion('accLogo')">▼</button>
+            <label class="ios-switch"><input type="checkbox" id="swLogo" /><span class="ios-track"></span><span class="ios-text" id="swLogoLbl">ပိတ်</span></label>
+          </div>
+        </div>
+        <div class="acc-body">
+          <div class="two-col" style="margin-bottom:10px;">
+            <label class="btn btn-gold btn-sm" style="cursor:pointer;">⬆ Logo ပုံ ရွေးမယ်<input type="file" id="logoFileInput" accept="image/*" class="hidden" /></label>
+            <select class="text-input" id="logoPos" style="padding:7px 10px;font-size:12.5px;"><option value="tl">ဘယ်အပေါ်ထောင့်</option><option value="tr">ညာအပေါ်ထောင့်</option><option value="bl">ဘယ်အောက်ထောင့်</option><option value="br">ညာအောက်ထောင့်</option></select>
+          </div>
+          <div class="adj-grid">
+            <div class="adj-item"><label>Logo အရွယ်: <span id="logoSizeTxt">100%</span></label><input type="range" id="logoSize" min="50" max="170" value="100" /></div>
+            <div class="adj-item"><label>အကြည်နှုန်း</label><input type="range" id="logoOpacity" min="25" max="100" value="95" /></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="acc-card" id="accEffects">
+        <div class="acc-header" onclick="toggleAccordion('accEffects')">
+          <div class="acc-info"><div class="acc-title">✨ Effects Setting</div><div class="acc-sub">ရွှေမှုန် / အလင်းစက် — မထည့်ချင်ရင် Switch ပိတ်ထားပါ</div></div>
+          <div class="acc-controls" onclick="event.stopPropagation()">
+            <span class="switch-state-pill" id="effPill">Switch ပိတ်ထားသည်</span>
+            <button class="chevron-btn" onclick="toggleAccordion('accEffects')">▼</button>
+            <label class="ios-switch"><input type="checkbox" id="swEffects" /><span class="ios-track"></span><span class="ios-text" id="swEffectsLbl">ပိတ်</span></label>
+          </div>
+        </div>
+        <div class="acc-body">
+          <div class="adj-grid">
+            <div class="adj-item"><label>Effect အမျိုးအစား</label><select class="text-input" id="effType" style="padding:7px 10px;font-size:12.5px;"><option value="gold">✨ ရွှေမှုန် လွင့်ပျံ</option><option value="bokeh">🌟 အလင်းဝိုင်း</option><option value="rays">☀️ ဆည်းဆာ အလင်းတန်း</option></select></div>
+            <div class="adj-item"><label>အများအနည်း: <span id="effDensityTxt">30</span></label><input type="range" id="effDensity" min="12" max="65" value="30" /></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="acc-card" id="accStickers">
+        <div class="acc-header" onclick="toggleAccordion('accStickers')">
+          <div class="acc-info"><div class="acc-title">🎵 Stickers</div><div class="acc-sub">Like &amp; Follow, Subscribe, Waveform စတာတွေ</div></div>
+          <div class="acc-controls" onclick="event.stopPropagation()">
+            <span class="switch-state-pill" id="stkPill">Switch ပိတ်ထားသည်</span>
+            <button class="chevron-btn" onclick="toggleAccordion('accStickers')">▼</button>
+            <label class="ios-switch"><input type="checkbox" id="swStickers" /><span class="ios-track"></span><span class="ios-text" id="swStickersLbl">ပိတ်</span></label>
+          </div>
+        </div>
+        <div class="acc-body">
+          <div style="display:flex;flex-wrap:wrap;gap:12px;">
+            <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;"><input type="checkbox" id="chkWaveform" checked /> 🎵 Audio Waveform</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;"><input type="checkbox" id="chkSubscribe" checked /> 🔔 Like &amp; Subscribe</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;"><input type="checkbox" id="chkDharmaWheel" /> ☸️ ဓမ္မစကြာ Icon</label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- STEP 3: TEXT & FONTS -->
+    <div class="card step-panel hidden" data-step="3">
+      <div class="status-strip" style="margin-top:0;margin-bottom:14px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <div class="muted" style="flex:1;min-width:210px;font-size:12px;">
+            ✋ Preview ပေါ်က စာသားတစ်ခုချင်းစီကို လက်နဲ့ ဆွဲရွှေ့ပြီး နေရာ ချိန်လို့ရတယ် — Template ပြောင်းလည်း ဆွဲထားတဲ့ နေရာ ကျန်မယ်။
+          </div>
+          <button class="btn btn-dark btn-sm" id="btnResetTextPos">↺ စာသား နေရာ ပြန်ထား</button>
+        </div>
+      </div>
+
+      <div class="field-block">
+        <div class="field-head"><label class="field-label">တရား ခေါင်းစဉ် *</label><button class="adjust-btn" onclick="toggleAdjust('adjTitle')">⚙️ Adjust</button></div>
+        <input class="text-input" id="inTitle" value="သတိပဋ္ဌာန် တရားတော်" />
+        <div class="adjust-drawer" id="adjTitle"><div class="adj-grid">
+          <div class="adj-item"><label>စာလုံးအရွယ်: <span id="szTitleLbl">56</span>px</label><input type="range" id="szTitle" min="26" max="96" value="56" /></div>
+          <div class="adj-item"><label>စာသားအရောင်</label><input type="color" id="colTitle" value="#ffffff" /></div>
+          <div class="adj-item"><label>အရိပ် / Glow</label><input type="range" id="glowTitle" min="0" max="30" value="14" /></div>
+          <div class="adj-item"><label>အနားကွပ်</label><input type="range" id="strokeTitle" min="0" max="6" value="0" /></div>
+        </div>
+        <label style="display:flex;align-items:center;gap:7px;margin-top:9px;font-size:12px;color:var(--gold-hi);cursor:pointer;">
+          <input type="checkbox" id="chkGoldTitle" /> ✨ ရွှေရောင် Metallic Gradient စာလုံး သုံးမယ်
+        </label></div>
+      </div>
+
+      <div class="field-block">
+        <div class="field-head"><label class="field-label">ဟောကြားသော ဆရာတော် *</label><button class="adjust-btn" onclick="toggleAdjust('adjSpeaker')">⚙️ Adjust</button></div>
+        <input class="text-input" id="inSpeaker" value="ဆရာတော် အရှင်သူမြတ်" />
+        <div class="adjust-drawer" id="adjSpeaker"><div class="adj-grid">
+          <div class="adj-item"><label>စာလုံးအရွယ်: <span id="szSpeakerLbl">32</span>px</label><input type="range" id="szSpeaker" min="18" max="64" value="32" /></div>
+          <div class="adj-item"><label>စာသားအရောင်</label><input type="color" id="colSpeaker" value="#ffd68a" /></div>
+          <div class="adj-item"><label>အရိပ် / Glow</label><input type="range" id="glowSpeaker" min="0" max="30" value="10" /></div>
+          <div class="adj-item"><label>အနားကွပ်</label><input type="range" id="strokeSpeaker" min="0" max="5" value="0" /></div>
+        </div></div>
+      </div>
+
+      <div class="field-block">
+        <div class="field-head"><label class="field-label">အောက်ခြေ စာသား</label><button class="adjust-btn" onclick="toggleAdjust('adjFooter')">⚙️ Adjust</button></div>
+        <input class="text-input" id="inFooter" value="🙏 သာဓု သာဓု သာဓု 🙏" />
+        <div class="adjust-drawer" id="adjFooter"><div class="adj-grid">
+          <div class="adj-item"><label>စာလုံးအရွယ်: <span id="szFooterLbl">25</span>px</label><input type="range" id="szFooter" min="14" max="50" value="25" /></div>
+          <div class="adj-item"><label>စာသားအရောင်</label><input type="color" id="colFooter" value="#f5efe6" /></div>
+          <div class="adj-item"><label>အရိပ် / Glow</label><input type="range" id="glowFooter" min="0" max="24" value="8" /></div>
+          <div class="adj-item"><label>အနားကွပ်</label><input type="range" id="strokeFooter" min="0" max="4" value="0" /></div>
+        </div></div>
+      </div>
+
+      <!-- Scrolling Dhamma Ticker & SRT Subtitles -->
+      <div class="status-strip" style="margin-top:10px;">
+        <div style="font-size:12.5px;font-weight:700;margin-bottom:6px;color:var(--gold-hi);">📜 အောက်ခြေပြေးစာတန်း (Scrolling Ticker — Optional)</div>
+        <input class="text-input" id="inTicker" placeholder="ဥပမာ - ဓမ္မဒါန အလှူရှင် မိသားစုမှ ကုသိုလ်ပြုလှူဒါန်းပါသည်..." style="padding:9px 12px;font-size:13px;margin-bottom:10px;" />
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <label class="btn btn-dark btn-sm" style="cursor:pointer;border-color:var(--gold);color:var(--gold-hi);">💬 .SRT ဖိုင်တင်မယ်<input type="file" id="srtFileInput" accept=".srt" class="hidden" /></label>
+          <span class="muted" id="srtStatusTxt" style="font-size:11.5px;flex:1;text-align:right;">SRT မထည့်ရသေးပါ</span>
+        </div>
+        <div style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.07);">
+          <div style="font-size:12px;font-weight:700;color:var(--gold-hi);margin-bottom:7px;">🎙️ Auto-Subtitle (Free Whisper on Colab GPU)</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <select class="text-input" id="whisperLang" style="padding:7px 8px;font-size:12px;flex:1;min-width:105px;">
+              <option value="my">🇲🇲 မြန်မာ (Burmese)</option>
+              <option value="auto">🌐 Auto Detect</option>
+              <option value="en">🇬🇧 English</option>
+            </select>
+            <select class="text-input" id="whisperModel" style="padding:7px 8px;font-size:12px;flex:1;min-width:105px;">
+              <option value="small">⚡ Small (မြန်)</option>
+              <option value="medium">🎯 Medium (တိကျ)</option>
+              <option value="large-v3-turbo">🔥 Large-v3 Turbo</option>
+            </select>
+            <button class="btn btn-gold btn-sm" id="btnAutoSrt" style="white-space:nowrap;">✨ Auto-SRT ထုတ်မယ်</button>
+          </div>
+          <div class="muted" id="whisperProgTxt" style="font-size:11px;margin-top:6px;">အသံဖိုင်မှ စာတန်းထိုး (.srt) ကို အလိုအလျောက် ထုတ်ပြီး ဗီဒီယိုထဲ တွဲပေးပါမည်။</div>
+        </div>
+      </div>
+
+      <div style="margin-top:18px;border-top:1px solid var(--border);padding-top:14px;">
+        <div class="card-head"><div class="card-title"><span class="step-badge">3</span> ကိုယ်ပိုင် Font ထည့်ပါ</div></div>
+        <div id="fontList">
+          <div class="font-item active" data-font="Noto Sans Myanmar"><div class="font-preview-left"><span class="font-sample" style="font-family:'Noto Sans Myanmar';">တရား</span><span class="font-meta">Noto Sans <span class="builtin-pill">Built-in</span></span></div><button class="del-font-btn" disabled>🗑️ ဖျက်မယ်</button></div>
+          <div class="font-item" data-font="Noto Serif Myanmar"><div class="font-preview-left"><span class="font-sample" style="font-family:'Noto Serif Myanmar';">တရား</span><span class="font-meta">Noto Serif <span class="builtin-pill">Built-in</span></span></div><button class="del-font-btn" disabled>🗑️ ဖျက်မယ်</button></div>
+          <div class="font-item" data-font="Padauk"><div class="font-preview-left"><span class="font-sample" style="font-family:'Padauk';">တရား</span><span class="font-meta">Padauk <span class="builtin-pill">Built-in</span></span></div><button class="del-font-btn" disabled>🗑️ ဖျက်မယ်</button></div>
+        </div>
+        <label class="btn btn-gold" style="width:100%;margin-top:6px;padding:14px;cursor:pointer;">
+          ⬆ Font တင်မယ် (.ttf / .otf / .woff2)
+          <input type="file" id="customFontInput" accept=".ttf,.otf,.woff,.woff2" class="hidden" />
+        </label>
+      </div>
+    </div>
+
+    <!-- STEP 4: EXPORT -->
+    <div class="card step-panel hidden" data-step="4">
+      <div style="display:grid;grid-template-columns:1fr;gap:9px;">
+        <button class="btn btn-export" id="btnExport">🎬 Video Export လုပ်မယ် (အပြည့်)</button>
+        <div class="two-col">
+          <button class="btn btn-dark" id="btnTest8s" style="padding:11px;border-color:var(--gold);color:var(--gold-hi);font-size:12.5px;">🧪 ၈ စက္ကန့် အစမ်းထုတ်</button>
+          <button class="btn btn-dark" id="btnBatchExport" style="padding:11px;border-color:#22c55e;color:#86efac;font-size:12.5px;">📦 Batch Export (<span id="batchCount">0</span>)</button>
+        </div>
+      </div>
+      <p class="muted" style="margin:9px 0 14px;font-size:12px;">
+        ⚡ Google Colab FFmpeg Backend ပေါ်မှာ တိုက်ရိုက် Render လုပ်ပေးမှာမို့ ဖုန်းမပူဘဲ ၁–၂ နာရီ တရားတော်တွေကို စက္ကန့်ပိုင်းအတွင်း MP4 ထုတ်ပေးပါမယ်။
+      </p>
+
+      <div class="progress-panel hidden" id="exportProgressPanel">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-weight:700;font-size:13.5px;" id="expStageText">ပြင်ဆင်နေပါသည်...</span>
+          <span style="font-weight:800;color:var(--gold-hi);font-size:15px;" id="expPctText">0%</span>
+        </div>
+        <div class="prog-bar"><div class="prog-fill" id="expFill"></div></div>
+        <div class="muted" id="expDetailText" style="font-size:11.5px;">FFmpeg Server ချိတ်ဆက်နေသည်...</div>
+        <div id="expCancelArea" class="hidden" style="margin-top:9px;">
+          <button class="btn btn-dark btn-sm" id="btnCancelExport" style="width:100%;border-color:#b8461f;color:#fca5a5;">🛑 Export ရပ်တန့်မယ် (Cancel)</button>
+        </div>
+        <div id="expDownloadArea" class="hidden" style="margin-top:11px;">
+          <video id="expResultVideo" controls playsinline style="width:100%;border-radius:11px;margin-bottom:9px;background:#000;border:1px solid var(--border);"></video>
+          <div style="display:grid;grid-template-columns:1fr;gap:7px;">
+            <a class="btn btn-gold" id="btnDownloadMp4" style="width:100%;" download>⬇ MP4 ဗီဒီယို Download ဆွဲမယ်</a>
+            <a class="btn btn-dark hidden" id="btnDownloadBundle" style="width:100%;border-color:var(--gold);color:var(--gold-hi);" download>📦 Publishing Pack (.zip — MP4 + Thumb + YT/FB Text)</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="card-head" style="margin-top:16px;"><div class="card-title"><span class="step-badge">4</span> Export Setting</div></div>
+      <div class="muted" style="margin-bottom:8px;">Resolution — အားလုံး 16:9 (Landscape) ပဲ</div>
+      <div class="res-seg" id="resSeg">
+        <button class="res-btn" data-w="1280" data-h="720" data-mbhr="220">HD 720p<br>1280×720</button>
+        <button class="res-btn active" data-w="1920" data-h="1080" data-mbhr="380">Full HD 1080p<br>1920×1080</button>
+        <button class="res-btn" data-w="2560" data-h="1440" data-mbhr="640">2K QHD<br>2560×1440</button>
+      </div>
+
+      <div class="status-strip" style="margin-bottom:12px;">
+        <div style="font-weight:700;font-size:13px;margin-bottom:8px;">⚡ Export Mode ရွေးပါ</div>
+        <select class="text-input" id="exportModeSelect" style="padding:10px 12px;font-size:13px;margin-bottom:10px;">
+          <option value="static">⚡ Turbo Static (1 FPS — ၁–၂ နာရီစာ ~၁၅–၄၀ စက္ကန့်)</option>
+          <option value="animated">🎬 Smooth Animated Loop (24 FPS — Zoom / ရွှေမှုန် / Waveform)</option>
+          <option value="real_waveform">🎵 Real Audio-Reactive Waveform (အသံအတက်အကျအစစ်)</option>
+          <option value="slideshow">🖼️🖼️ Multi-Image Slideshow (ပုံများ အလှည့်ကျပြ)</option>
+        </select>
+        <div style="display:grid;grid-template-columns:1fr;gap:7px;margin-bottom:9px;">
+          <label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;"><input type="checkbox" id="chkNormAudio" /><span>🔊 Auto Loudness Boost (အသံတိုးတဲ့ဖိုင်များ ညှိမယ်)</span></label>
+          <label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;"><input type="checkbox" id="chkDenoise" /><span>🎙️ Audio Noise Reduction (လေသံ/မိုက်ဟစ်သံ ရှင်းမယ်)</span></label>
+          <label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;"><input type="checkbox" id="chkTrimSilence" /><span>✂️ Auto Silence Trim (အစပိုင်း အသံတိတ်နေတာ ဖြတ်မယ်)</span></label>
+          <label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;"><input type="checkbox" id="chkFade" /><span>🌅 3s Intro/Outro Fade (အစ/အဆုံး ညင်သာစွာ ဖွင့်/ပိတ်)</span></label>
+          <label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;"><input type="checkbox" id="chkBell" /><span>🔔 ကြေးစည်သံ (Temple Bell Chime — အစပိုင်း ထည့်မယ်)</span></label>
+          <label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;color:var(--gold-hi);"><input type="checkbox" id="chkBundle" checked /><span>📦 Publishing Pack (MP4 + HD Thumbnail + YT/FB စာသား .zip)</span></label>
+        </div>
+        <div class="two-col" style="margin-bottom:10px;">
+          <label class="btn btn-dark btn-sm" style="cursor:pointer;font-size:11.5px;" id="lblIntroBtn">🎬 Intro Video<input type="file" id="introVidInput" accept="video/*" class="hidden" /></label>
+          <label class="btn btn-dark btn-sm" style="cursor:pointer;font-size:11.5px;" id="lblOutroBtn">🎬 Outro Video<input type="file" id="outroVidInput" accept="video/*" class="hidden" /></label>
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;cursor:pointer;">
+          <input type="checkbox" id="chkSaveDrive" checked />
+          <span>📁 Google Drive (MyDrive/DhammaStudioHub) ထဲ အလိုအလျောက်သိမ်းမယ်</span>
+        </label>
+      </div>
+
+      <div class="two-col">
+        <div class="stat-card"><div class="stat-num" id="estSizeVal">~ 380 MB</div><div class="muted" id="estSizeDesc">ခန့်မှန်း ဖိုင်ဆိုဒ် (၁ နာရီစာ)</div></div>
+        <div class="stat-card"><div class="stat-num" id="estTimeVal">~ ၁၅-၄၀ စက္ကန့်</div><div class="muted">ခန့်မှန်း export အချိန် (Colab)</div></div>
+      </div>
+
+      <!-- Telegram Hands-Free Notification (v11) -->
+      <div class="status-strip" style="margin-top:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:700;color:var(--gold-hi);cursor:pointer;">
+            <input type="checkbox" id="chkTelegram" />
+            <span>✈️ Telegram Notification (Export ပြီးရင် ဖုန်းဆီ အကြောင်းကြားမယ်)</span>
+          </label>
+        </div>
+        <div id="tgFields" class="hidden" style="display:grid;grid-template-columns:1fr;gap:8px;">
+          <input class="text-input" id="inTgToken" placeholder="Telegram Bot Token (ဥပမာ 123456:ABC-DEF...)" style="padding:8px 10px;font-size:12.5px;" />
+          <div style="display:flex;gap:7px;">
+            <input class="text-input" id="inTgChatId" placeholder="Chat ID (ဥပမာ 987654321)" style="padding:8px 10px;font-size:12.5px;flex:1;" />
+            <button class="btn btn-dark btn-sm" id="btnTestTg" style="border-color:var(--gold);color:var(--gold-hi);white-space:nowrap;">🧪 Test ပို့စမ်း</button>
+          </div>
+          <label style="display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--text-2);cursor:pointer;">
+            <input type="checkbox" id="chkTgMedia" checked />
+            <span>📲 HD Thumbnail ပုံ နှင့် ဗီဒီယို (&lt;48MB Shorts) ကိုပါ Telegram ဆီ တိုက်ရိုက်ပို့မယ်</span>
+          </label>
+          <div class="muted" id="tgStatusTxt" style="font-size:11px;">BotFather မှ Token နှင့် @userinfobot မှ Chat ID ထည့်ထားရုံဖြင့် Export ပြီးတိုင်း ဖုန်းထဲ ရောက်ပါမည်။</div>
+        </div>
+      </div>
+
+      <!-- Recent Exports History & Disk Space -->
+      <div class="status-strip" style="margin-top:14px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <span style="font-weight:700;font-size:13px;">📂 Export ထုတ်ပြီးသား ဗီဒီယိုများ</span>
+          <div style="display:flex;align-items:center;gap:6px;"><span class="muted" id="diskFreeTxt" style="font-size:11px;">Disk: -- GB free</span><button class="btn btn-dark btn-sm" id="btnCleanDisk" style="padding:3px 8px;font-size:10.5px;">🧹 ရှင်းမယ်</button></div>
+        </div>
+        <div id="exportsHistoryList" class="muted" style="font-size:12px;">Export ထုတ်ထားသော ဖိုင် မရှိသေးပါ။</div>
+      </div>
+    </div>
+  </div>
+
+      </div>
+    </div>
+  <!-- Google Drive Picker Modal -->
+  <div class="modal-backdrop" id="driveModal">
+    <div class="modal-box">
+      <div class="modal-head">
+        <div style="font-weight:700;font-size:14.5px;">📁 Google Drive ဖိုင်ရွေးရန်</div>
+        <button class="btn btn-dark btn-sm" onclick="closeDriveModal()">✕ ပိတ်</button>
+      </div>
+      <div style="padding:8px 14px;background:#120d08;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <span class="muted" id="drivePathTxt" style="font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">/content/drive/MyDrive</span>
+        <button class="btn btn-dark btn-sm" id="btnDriveUp">⬆ အပေါ်သို့</button>
+      </div>
+      <div class="modal-list" id="driveList"></div>
+    </div>
+  </div>
+
+  <!-- Multi-Channel Profiles Modal (v11) -->
+  <div class="modal-backdrop" id="profilesModal">
+    <div class="modal-box">
+      <div class="modal-head">
+        <div style="font-weight:700;font-size:14.5px;">🗂️ Multi-Channel Profiles (YT · TikTok · FB)</div>
+        <button class="btn btn-dark btn-sm" onclick="closeProfilesModal()">✕ ပိတ်</button>
+      </div>
+      <div style="padding:12px 14px;border-bottom:1px solid var(--border);background:#120d08;">
+        <div class="muted" style="font-size:11.5px;margin-bottom:7px;">လက်ရှိ Theme, Template, Font, Aspect Ratio နှင့် Setting များကို Channel Profile အဖြစ် သိမ်းထားပါ (Google Drive ထဲ Auto-Sync ဖြစ်သည်)</div>
+        <div style="display:flex;gap:7px;">
+          <input class="text-input" id="inProfileName" placeholder="ဥပမာ - YouTube Main / TikTok Shorts" style="padding:8px 10px;font-size:13px;flex:1;" />
+          <button class="btn btn-gold btn-sm" id="btnSaveProfileNow" style="white-space:nowrap;">💾 သိမ်းမယ်</button>
+        </div>
+      </div>
+      <div class="modal-list" id="profilesList"></div>
+    </div>
+  </div>
+
+  <!-- WebView-Safe Confirm Modal -->
+  <div class="modal-backdrop" id="confirmModal" style="z-index:210;">
+    <div class="modal-box" style="max-width:360px;">
+      <div class="modal-head">
+        <div style="font-weight:700;font-size:14.5px;">⚠️ အတည်ပြုရန်</div>
+      </div>
+      <div style="padding:16px;">
+        <div id="confirmMsgTxt" style="font-size:13px;line-height:1.55;margin-bottom:14px;color:var(--text-2);"></div>
+        <div class="two-col">
+          <button class="btn btn-dark btn-sm" id="btnConfirmNo">မလုပ်တော့ပါ</button>
+          <button class="btn btn-gold btn-sm" id="btnConfirmYes">သေချာပါသည်</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container (v12) -->
+  <div class="toast-wrap" id="toastWrap"></div>
+
+  <!-- PIN Lock Modal (v12) -->
+  <div class="modal-backdrop" id="pinModal" style="z-index:200;">
+    <div class="modal-box" style="max-width:360px;">
+      <div class="modal-head">
+        <div style="font-weight:700;font-size:15px;">🔐 Dhamma Studio Access PIN</div>
+      </div>
+      <div style="padding:16px;">
+        <div class="muted" style="margin-bottom:10px;">Google Drive နှင့် Server လုံခြုံရေးအတွက် Colab မှာ သတ်မှတ်ထားသော PIN ကို ရိုက်ထည့်ပါ။</div>
+        <input type="password" class="text-input" id="inAccessPin" placeholder="PIN ရိုက်ထည့်ပါ..." style="margin-bottom:10px;text-align:center;letter-spacing:4px;font-size:18px;" />
+        <button class="btn btn-gold" id="btnUnlockPin" style="width:100%;">🔓 ဖွင့်မယ် (Unlock)</button>
+        <div class="muted" id="pinErrTxt" style="color:#fca5a5;margin-top:8px;text-align:center;font-size:12px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <audio id="audioEl" class="hidden" crossorigin="anonymous"></audio>
+  <video id="bgVideoEl" class="hidden" muted loop playsinline crossorigin="anonymous"></video>
+
+  <script>
+
+    // =========================================================================
+    // v12 PRODUCTION POLISH: TOAST NOTIFICATIONS & PIN AUTH INTERCEPTOR
+    // =========================================================================
+    function showToast(msg, type = 'info') {
+      const wrap = document.getElementById('toastWrap');
+      if (!wrap) return;
+      const el = document.createElement('div');
+      el.className = 'toast-item ' + (type === 'err' ? 'err' : (type === 'ok' ? 'ok' : ''));
+      el.textContent = msg;
+      wrap.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.25s'; setTimeout(() => el.remove(), 260); }, 3600);
+    }
+
+
+    function showConfirm(msg) {
+      return new Promise((resolve) => {
+        const modal = document.getElementById('confirmModal');
+        document.getElementById('confirmMsgTxt').textContent = msg;
+        modal.classList.add('open');
+        const cleanup = (ans) => {
+          modal.classList.remove('open');
+          document.getElementById('btnConfirmYes').onclick = null;
+          document.getElementById('btnConfirmNo').onclick = null;
+          resolve(ans);
+        };
+        document.getElementById('btnConfirmYes').onclick = () => cleanup(true);
+        document.getElementById('btnConfirmNo').onclick = () => cleanup(false);
+      });
+    }
+
+    // Flutter WebView Hardware Back Button Bridge
+    window.handleMobileBack = function() {
+      const openModals = ['confirmModal', 'profilesModal', 'driveModal'];
+      for (const id of openModals) {
+        const el = document.getElementById(id);
+        if (el && el.classList.contains('open')) {
+          el.classList.remove('open');
+          return true;
+        }
+      }
+      if (state.step > 1) {
+        state.step--;
+        syncStepUI();
+        return true;
+      }
+      return false;
+    };
+
+    let dhammaPin = sessionStorage.getItem('DHAMMA_PIN') || '';
+    const _origFetch = window.fetch.bind(window);
+    window.fetch = (url, opts = {}) => {
+      if (typeof url === 'string' && url.startsWith('/api/') && dhammaPin) {
+        opts = { ...opts, headers: { ...(opts.headers || {}), 'X-Dhamma-Pin': dhammaPin } };
+      }
+      return _origFetch(url, opts);
+    };
+    function withPinUrl(url) {
+      if (!dhammaPin) return url;
+      return url + (url.includes('?') ? '&' : '?') + 'pin=' + encodeURIComponent(dhammaPin);
+    }
+
+    async function checkPinAuth() {
+      try {
+        const st = await _origFetch('/api/auth/status').then(r => r.json());
+        if (st.pin_required) {
+          if (dhammaPin) {
+            const v = await _origFetch('/api/auth/verify', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ pin: dhammaPin })
+            });
+            if (v.ok) return;
+          }
+          document.getElementById('pinModal').classList.add('open');
+        }
+      } catch (_) {}
+    }
+    const THEMES = {
+      gold: { primary: '#d99329', glow: '#ffd484', tint: 'rgba(46,22,6,0.24)', card: 'rgba(16,10,4,0.56)' },
+      forest: { primary: '#63a826', glow: '#c2f284', tint: 'rgba(14,38,12,0.28)', card: 'rgba(8,22,7,0.58)' },
+      lotus: { primary: '#d93282', glow: '#ffa2cf', tint: 'rgba(54,12,34,0.28)', card: 'rgba(26,6,16,0.58)' },
+      night: { primary: '#698cb8', glow: '#c4dcfa', tint: 'rgba(12,22,42,0.34)', card: 'rgba(8,14,26,0.62)' },
+      crimson: { primary: '#c73a26', glow: '#ffb099', tint: 'rgba(56,12,10,0.28)', card: 'rgba(26,8,6,0.60)' },
+      saffron: { primary: '#f59e0b', glow: '#fde68a', tint: 'rgba(66,32,6,0.26)', card: 'rgba(28,14,4,0.56)' },
+      emerald: { primary: '#10b981', glow: '#a7f3d0', tint: 'rgba(6,44,34,0.30)', card: 'rgba(4,24,18,0.60)' },
+      royal: { primary: '#6366f1', glow: '#c7d2fe', tint: 'rgba(18,16,52,0.34)', card: 'rgba(10,10,32,0.62)' },
+      amber: { primary: '#ea580c', glow: '#fed7aa', tint: 'rgba(64,20,10,0.28)', card: 'rgba(26,10,6,0.58)' },
+      sandalwood: { primary: '#c08a60', glow: '#f3d5b5', tint: 'rgba(42,28,18,0.28)', card: 'rgba(22,14,9,0.60)' },
+      jade: { primary: '#2dd4bf', glow: '#99f6e4', tint: 'rgba(10,48,46,0.30)', card: 'rgba(6,26,24,0.60)' },
+      ivory: { primary: '#e7e5e4', glow: '#fafaf9', tint: 'rgba(28,25,23,0.32)', card: 'rgba(20,18,16,0.62)' },
+      rose: { primary: '#fb7185', glow: '#fecdd3', tint: 'rgba(64,12,28,0.28)', card: 'rgba(28,6,14,0.60)' },
+      indigo: { primary: '#38bdf8', glow: '#bae6fd', tint: 'rgba(10,38,62,0.32)', card: 'rgba(6,20,34,0.62)' },
+      bronze: { primary: '#d97706', glow: '#fcd34d', tint: 'rgba(48,20,4,0.28)', card: 'rgba(20,10,4,0.60)' },
+      bamboo: { primary: '#a3e635', glow: '#ecfccb', tint: 'rgba(26,42,10,0.28)', card: 'rgba(14,22,6,0.60)' },
+      plum: { primary: '#c084fc', glow: '#e9d5ff', tint: 'rgba(44,14,68,0.32)', card: 'rgba(22,8,36,0.62)' },
+      silver: { primary: '#cbd5e1', glow: '#f1f5f9', tint: 'rgba(18,24,36,0.34)', card: 'rgba(10,14,22,0.62)' },
+      ruby: { primary: '#ef4444', glow: '#fecaca', tint: 'rgba(58,12,12,0.30)', card: 'rgba(28,6,6,0.62)' },
+      obsidian: { primary: '#d4af37', glow: '#fef08a', tint: 'rgba(8,8,10,0.42)', card: 'rgba(6,6,8,0.70)' },
+    };
+    const DEFAULT_POS = { title: { x: 112, y: 400 }, speaker: { x: 112, y: 462 }, footer: { x: 640, y: 540 } };
+
+    const state = {
+      step: 1, audioSource: null, batchAudios: [], clipQueue: [], slideshowPaths: [], aspect: '16:9', goldTitle: false, showSafeZone: false, bgmPath: null, bgmVol: 0.12, srtPath: null, introPath: null, outroPath: null, bgMode: 'preset', bgPreset: 'pagoda', bgImgObj: null, bgVideoServerPath: null,
+      coverZoom: false, theme: 'gold', template: 'classic', tplSize: 1.0,
+      blend: { on: false, img: null, opacity: 0.38, scale: 1.0, pos: 'center', mode: 'screen' },
+      monk: { on: false, img: null, style: 'circle', size: 1.0, xPct: 82 },
+      logo: { on: false, img: null, pos: 'tl', size: 1.0, opacity: 0.95 },
+      effects: { on: false, type: 'gold', density: 30 },
+      stickers: { on: false, waveform: true, subscribe: true, wheel: false },
+      font: 'Noto Sans Myanmar',
+      texts: {
+        title:   { val: 'သတိပဋ္ဌာန် တရားတော်', size: 56, color: '#ffffff', glow: 14, stroke: 0, x: 112, y: 400 },
+        speaker: { val: 'ဆရာတော် အရှင်သူမြတ်', size: 32, color: '#ffd68a', glow: 10, stroke: 0, x: 112, y: 462 },
+        footer:  { val: '🙏 သာဓု သာဓု သာဓု 🙏', size: 25, color: '#f5efe6', glow: 8,  stroke: 0, x: 640, y: 540 }
+      },
+      customPosUsed: false,
+      res: { w: 1920, h: 1080, mbhr: 380 },
+      dragKey: null, dragOffset: { dx: 0, dy: 0 }, snapCenter: false,
+      presetImgs: {}
+    };
+
+    const stepLabels = {
+      1: 'အဆင့် 1 / 4 · အသံဖိုင် ရွေး',
+      2: 'အဆင့် 2 / 4 · နောက်ခံ & ဒီဇိုင်း',
+      3: 'အဆင့် 3 / 4 · စာသား & Font',
+      4: 'အဆင့် 4 / 4 · Video Export'
+    };
+
+    const canvas = document.getElementById('previewCanvas');
+    const ctx = canvas.getContext('2d');
+    const audioEl = document.getElementById('audioEl');
+    const bgVideoEl = document.getElementById('bgVideoEl');
+
+    ["pagoda", "ubein", "inle", "kyaiktiyo", "bagan", "buddha", "lotus_pond", "forest_mist", "monastery", "candle", "mountain_dawn", "bamboo", "waterfall", "fullmoon", "bodhi", "river_calm", "clouds_gold", "zen_stones", "incense", "royal_dark"].forEach(k => {
+      const im = new Image(); im.crossOrigin = 'anonymous'; im.src = `/assets/bg_${k}.jpg`; state.presetImgs[k] = im;
+    });
+
+    fetch('/api/health').then(r => r.json()).then(d => {
+      document.getElementById('gpuLabel').textContent = d.gpu ? `GPU: ${d.gpu}` : 'Colab FFmpeg Ready';
+    }).catch(() => {});
+
+    function syncStepUI() {
+      document.querySelectorAll('.step-panel').forEach(el => el.classList.toggle('hidden', Number(el.dataset.step) !== state.step));
+      document.getElementById('stepIndicator').textContent = stepLabels[state.step];
+      document.getElementById('btnBack').disabled = state.step === 1;
+      document.getElementById('btnNext').disabled = state.step === 4;
+      updateEstimates();
+    }
+    document.getElementById('btnBack').onclick = () => { if (state.step > 1) { state.step--; syncStepUI(); } };
+    document.getElementById('btnNext').onclick = () => { if (state.step < 4) { state.step++; syncStepUI(); } };
+    window.scrollCarousel = (id, delta) => document.getElementById(id).scrollBy({ left: delta, behavior: 'smooth' });
+    window.toggleAccordion = (id) => document.getElementById(id).classList.toggle('open');
+    window.toggleAdjust = (id) => document.getElementById(id).classList.toggle('open');
+
+    function drawCoverImage(c, img, w, h, zoomScale) {
+      const iw = img.videoWidth || img.naturalWidth || img.width;
+      const ih = img.videoHeight || img.naturalHeight || img.height;
+      if (!iw || !ih) return;
+      const scale = Math.max(w / iw, h / ih) * zoomScale;
+      const dw = iw * scale, dh = ih * scale;
+      c.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+    }
+    function drawCoverImageAt(c, img, x, y, w, h) {
+      const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+      const scale = Math.max(w / iw, h / ih);
+      const dw = iw * scale, dh = ih * scale;
+      c.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+    }
+    function drawKanoteBox(c, x, y, bw, bh, sx, primary, glow, fill) {
+      const r = 22 * sx;
+      c.save(); c.fillStyle = fill; c.strokeStyle = primary; c.lineWidth = 2.6 * sx;
+      c.beginPath(); c.roundRect(x, y, bw, bh, r); c.fill(); c.stroke();
+      const ins = 8 * sx; c.strokeStyle = glow + '77'; c.lineWidth = 1.2 * sx;
+      c.beginPath(); c.roundRect(x + ins, y + ins, bw - ins * 2, bh - ins * 2, Math.max(6, r - ins)); c.stroke();
+      c.fillStyle = glow; const d = 6 * sx;
+      [[x + ins, y + ins], [x + bw - ins, y + ins], [x + ins, y + bh - ins], [x + bw - ins, y + bh - ins]].forEach(([cx, cy]) => {
+        c.beginPath(); c.moveTo(cx, cy - d); c.lineTo(cx + d, cy); c.lineTo(cx, cy + d); c.lineTo(cx - d, cy); c.closePath(); c.fill();
+      });
+      c.restore();
+    }
+    function drawLotusDivider(c, cx, cy, halfW, sx, glow) {
+      c.save();
+      const g = c.createLinearGradient(cx - halfW, cy, cx + halfW, cy);
+      g.addColorStop(0, 'rgba(255,212,132,0)'); g.addColorStop(0.35, glow); g.addColorStop(0.65, glow); g.addColorStop(1, 'rgba(255,212,132,0)');
+      c.strokeStyle = g; c.lineWidth = 1.6 * sx; const gap = 16 * sx;
+      c.beginPath(); c.moveTo(cx - halfW, cy); c.lineTo(cx - gap, cy); c.moveTo(cx + gap, cy); c.lineTo(cx + halfW, cy); c.stroke();
+      const d = 6 * sx; c.fillStyle = glow;
+      c.beginPath(); c.moveTo(cx, cy - d); c.lineTo(cx + d, cy); c.lineTo(cx, cy + d); c.lineTo(cx - d, cy); c.closePath(); c.fill();
+      c.restore();
+    }
+
+    function renderComposition(targetCtx, w, h, tSec = 0, options = {}) {
+      const { skipBackground = false, skipDynamicEffects = false, showGuides = false } = options;
+      const th = THEMES[state.theme], sx = w / 1280, sy = h / 720, sz = state.tplSize;
+      targetCtx.clearRect(0, 0, w, h);
+
+      if (!skipBackground) {
+        const zScale = state.coverZoom ? (1.0 + 0.045 * (0.5 - 0.5 * Math.cos(tSec * 0.45))) : 1.0;
+        if (state.bgMode === 'video' && bgVideoEl.readyState >= 2) drawCoverImage(targetCtx, bgVideoEl, w, h, zScale);
+        else if (state.bgMode === 'image' && state.bgImgObj) drawCoverImage(targetCtx, state.bgImgObj, w, h, zScale);
+        else {
+          const pImg = state.presetImgs[state.bgPreset];
+          if (pImg && pImg.complete && pImg.naturalWidth > 0) drawCoverImage(targetCtx, pImg, w, h, zScale);
+          else { targetCtx.fillStyle = '#2d1709'; targetCtx.fillRect(0, 0, w, h); }
+        }
+        targetCtx.fillStyle = th.tint; targetCtx.fillRect(0, 0, w, h);
+      }
+
+      const vig = targetCtx.createLinearGradient(0, h * 0.22, 0, h);
+      vig.addColorStop(0, 'rgba(0,0,0,0.02)'); vig.addColorStop(0.55, 'rgba(0,0,0,0.28)'); vig.addColorStop(1, 'rgba(0,0,0,0.72)');
+      targetCtx.fillStyle = vig; targetCtx.fillRect(0, 0, w, h);
+
+
+      // Soft Blended Backdrop Layer (Buddha / Sayadaw Double Exposure)
+      if (state.blend.on && state.blend.img && state.blend.img.complete && (state.blend.img.naturalWidth || state.blend.img.width)) {
+        const b = state.blend;
+        const iw = b.img.naturalWidth || b.img.width, ih = b.img.naturalHeight || b.img.height;
+        const tmpC = document.createElement('canvas');
+        let dw, dh, dx, dy;
+        if (b.pos === 'full') {
+          const sc = Math.max(w / iw, h / ih) * b.scale;
+          dw = iw * sc; dh = ih * sc;
+          dx = (w - dw) / 2; dy = (h - dh) / 2;
+        } else {
+          dh = h * 0.88 * b.scale;
+          dw = dh * (iw / Math.max(1, ih));
+          dy = (h - dh) / 2;
+          dx = b.pos === 'left' ? (w * 0.04) : (b.pos === 'right' ? (w - dw - w * 0.04) : ((w - dw) / 2));
+        }
+        tmpC.width = Math.max(1, Math.round(dw));
+        tmpC.height = Math.max(1, Math.round(dh));
+        const tc = tmpC.getContext('2d');
+        tc.drawImage(b.img, 0, 0, tmpC.width, tmpC.height);
+        // Apply smooth radial feather mask so edges blend seamlessly into the landscape
+        if (b.pos !== 'full') {
+          tc.globalCompositeOperation = 'destination-in';
+          const cx = tmpC.width / 2, cy = tmpC.height / 2, rad = Math.min(tmpC.width, tmpC.height) * 0.5;
+          const rg = tc.createRadialGradient(cx, cy, rad * 0.35, cx, cy, rad);
+          rg.addColorStop(0, 'rgba(0,0,0,1)');
+          rg.addColorStop(0.75, 'rgba(0,0,0,0.65)');
+          rg.addColorStop(1, 'rgba(0,0,0,0)');
+          tc.fillStyle = rg;
+          tc.fillRect(0, 0, tmpC.width, tmpC.height);
+        }
+        targetCtx.save();
+        targetCtx.globalAlpha = b.opacity;
+        targetCtx.globalCompositeOperation = b.mode || 'screen';
+        targetCtx.drawImage(tmpC, dx, dy, dw, dh);
+        targetCtx.restore();
+      }
+
+      // 20 Distinct Template Layouts
+      if (state.template === 'classic') {
+        drawKanoteBox(targetCtx, 64 * sx, 315 * sy, 1152 * sx, 275 * sy, sx, th.primary, th.glow, th.card);
+        drawLotusDivider(targetCtx, w / 2, 496 * sy, 260 * sx, sx, th.glow);
+      } else if (state.template === 'center') {
+        drawLotusDivider(targetCtx, w / 2, 315 * sy, 200 * sx, sx, th.glow);
+        drawLotusDivider(targetCtx, w / 2, 496 * sy, 240 * sx, sx, th.glow);
+      } else if (state.template === 'lower') {
+        const topY = h * 0.65;
+        targetCtx.fillStyle = th.card; targetCtx.fillRect(0, topY, w, h - topY);
+        targetCtx.fillStyle = th.primary; targetCtx.fillRect(0, topY, w, 4.5 * sy);
+        targetCtx.fillStyle = th.glow; targetCtx.fillRect(62 * sx, topY + 26 * sy, 7 * sx, h - topY - 52 * sy);
+      } else if (state.template === 'quote') {
+        drawKanoteBox(targetCtx, 150 * sx, 245 * sy, 980 * sx, 340 * sy, sx, th.primary, th.glow, th.card);
+        drawLotusDivider(targetCtx, w / 2, 496 * sy, 210 * sx, sx, th.glow);
+      } else if (state.template === 'split') {
+        const splitX = w * 0.50;
+        targetCtx.fillStyle = th.card; targetCtx.fillRect(0, 0, splitX, h);
+        targetCtx.strokeStyle = th.primary; targetCtx.lineWidth = 3 * sx;
+        targetCtx.beginPath(); targetCtx.moveTo(splitX, 0); targetCtx.lineTo(splitX, h); targetCtx.stroke();
+      } else if (state.template === 'royal_arch') {
+        targetCtx.save();
+        targetCtx.fillStyle = th.card; targetCtx.strokeStyle = th.primary; targetCtx.lineWidth = 3 * sx;
+        targetCtx.beginPath();
+        targetCtx.moveTo(90 * sx, 620 * sy); targetCtx.lineTo(90 * sx, 280 * sy);
+        targetCtx.quadraticCurveTo(w / 2, 160 * sy, 1190 * sx, 280 * sy);
+        targetCtx.lineTo(1190 * sx, 620 * sy); targetCtx.closePath();
+        targetCtx.fill(); targetCtx.stroke();
+        targetCtx.restore();
+      } else if (state.template === 'minimal_line') {
+        targetCtx.save();
+        targetCtx.strokeStyle = th.glow; targetCtx.lineWidth = 2.5 * sx;
+        targetCtx.beginPath(); targetCtx.moveTo(96 * sx, 434 * sy); targetCtx.lineTo(680 * sx, 434 * sy); targetCtx.stroke();
+        targetCtx.restore();
+      } else if (state.template === 'glass_card') {
+        targetCtx.save();
+        targetCtx.fillStyle = 'rgba(255, 255, 255, 0.10)';
+        targetCtx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
+        targetCtx.lineWidth = 2 * sx;
+        targetCtx.beginPath(); targetCtx.roundRect(80 * sx, 310 * sy, 1120 * sx, 275 * sy, 28 * sx); targetCtx.fill(); targetCtx.stroke();
+        targetCtx.restore();
+      } else if (state.template === 'corner_l') {
+        targetCtx.save();
+        targetCtx.strokeStyle = th.glow; targetCtx.lineWidth = 4 * sx;
+        const p = 44 * sx, L = 76 * sx;
+        targetCtx.beginPath();
+        targetCtx.moveTo(p, p + L); targetCtx.lineTo(p, p); targetCtx.lineTo(p + L, p);
+        targetCtx.moveTo(w - p - L, p); targetCtx.lineTo(w - p, p); targetCtx.lineTo(w - p, p + L);
+        targetCtx.moveTo(p, h - p - L); targetCtx.lineTo(p, h - p); targetCtx.lineTo(p + L, h - p);
+        targetCtx.moveTo(w - p - L, h - p); targetCtx.lineTo(w - p, h - p); targetCtx.lineTo(w - p, h - p - L);
+        targetCtx.stroke(); targetCtx.restore();
+      } else if (state.template === 'cinema_bar') {
+        targetCtx.fillStyle = '#000000';
+        targetCtx.fillRect(0, 0, w, 68 * sy);
+        targetCtx.fillRect(0, h - 68 * sy, w, 68 * sy);
+        targetCtx.fillStyle = th.primary;
+        targetCtx.fillRect(0, 68 * sy, w, 2 * sy);
+        targetCtx.fillRect(0, h - 70 * sy, w, 2 * sy);
+      } else if (state.template === 'side_accent') {
+        targetCtx.fillStyle = th.glow;
+        targetCtx.beginPath(); targetCtx.roundRect(78 * sx, 345 * sy, 8 * sx, 165 * sy, 4 * sx); targetCtx.fill();
+      } else if (state.template === 'top_banner') {
+        targetCtx.fillStyle = th.card; targetCtx.fillRect(0, 0, w, 210 * sy);
+        targetCtx.fillStyle = th.primary; targetCtx.fillRect(0, 210 * sy, w, 4 * sy);
+      } else if (state.template === 'float_pill') {
+        targetCtx.save();
+        targetCtx.fillStyle = th.card; targetCtx.strokeStyle = th.glow; targetCtx.lineWidth = 2.2 * sx;
+        targetCtx.beginPath(); targetCtx.roundRect(90 * sx, 330 * sy, 1100 * sx, 240 * sy, 120 * sx); targetCtx.fill(); targetCtx.stroke();
+        targetCtx.restore();
+      } else if (state.template === 'double_ring') {
+        targetCtx.save();
+        targetCtx.strokeStyle = th.primary; targetCtx.lineWidth = 3 * sx;
+        targetCtx.strokeRect(32 * sx, 32 * sy, w - 64 * sx, h - 64 * sy);
+        targetCtx.strokeStyle = th.glow; targetCtx.lineWidth = 1.2 * sx;
+        targetCtx.strokeRect(46 * sx, 46 * sy, w - 92 * sx, h - 92 * sy);
+        targetCtx.restore();
+      } else if (state.template === 'right_panel') {
+        const splitX = w * 0.50;
+        targetCtx.fillStyle = th.card; targetCtx.fillRect(splitX, 0, w - splitX, h);
+        targetCtx.strokeStyle = th.primary; targetCtx.lineWidth = 3 * sx;
+        targetCtx.beginPath(); targetCtx.moveTo(splitX, 0); targetCtx.lineTo(splitX, h); targetCtx.stroke();
+      } else if (state.template === 'lotus_crest') {
+        drawLotusDivider(targetCtx, w / 2, 290 * sy, 280 * sx, sx, th.glow);
+        targetCtx.save();
+        targetCtx.fillStyle = th.glow;
+        targetCtx.beginPath(); targetCtx.arc(w / 2, 260 * sy, 10 * sx, 0, Math.PI * 2); targetCtx.fill();
+        targetCtx.restore();
+      } else if (state.template === 'editorial') {
+        targetCtx.save();
+        targetCtx.fillStyle = th.card; targetCtx.strokeStyle = th.primary; targetCtx.lineWidth = 2 * sx;
+        targetCtx.beginPath(); targetCtx.roundRect(64 * sx, 335 * sy, 760 * sx, 230 * sy, 14 * sx); targetCtx.fill(); targetCtx.stroke();
+        targetCtx.restore();
+      } else if (state.template === 'golden_glow') {
+        targetCtx.save();
+        const g = targetCtx.createRadialGradient(w / 2, h * 0.60, 20, w / 2, h * 0.60, w * 0.45);
+        g.addColorStop(0, th.primary + '55'); g.addColorStop(1, 'rgba(0,0,0,0)');
+        targetCtx.fillStyle = g; targetCtx.fillRect(0, 0, w, h);
+        targetCtx.restore();
+      } else if (state.template === 'pagoda_base') {
+        targetCtx.save();
+        targetCtx.fillStyle = th.card; targetCtx.strokeStyle = th.glow; targetCtx.lineWidth = 2.2 * sx;
+        targetCtx.beginPath();
+        targetCtx.moveTo(60 * sx, 620 * sy); targetCtx.lineTo(130 * sx, 330 * sy);
+        targetCtx.lineTo(1150 * sx, 330 * sy); targetCtx.lineTo(1220 * sx, 620 * sy);
+        targetCtx.closePath(); targetCtx.fill(); targetCtx.stroke();
+        targetCtx.restore();
+      }
+
+      if (state.monk.on && state.monk.img) {
+        const m = state.monk, r = 112 * sx * sz * m.size, cx = (m.xPct / 100) * w, cy = h * 0.48;
+        targetCtx.save();
+        if (m.style === 'circle') {
+          targetCtx.beginPath(); targetCtx.arc(cx, cy, r, 0, Math.PI * 2); targetCtx.clip();
+          drawCoverImageAt(targetCtx, m.img, cx - r, cy - r, r * 2, r * 2); targetCtx.restore();
+          targetCtx.strokeStyle = th.glow; targetCtx.lineWidth = 4.5 * sx;
+          targetCtx.beginPath(); targetCtx.arc(cx, cy, r, 0, Math.PI * 2); targetCtx.stroke();
+        } else if (m.style === 'portrait') {
+          const pw = r * 1.75, ph = r * 2.15;
+          targetCtx.beginPath(); targetCtx.roundRect(cx - pw/2, cy - ph/2, pw, ph, 20 * sx); targetCtx.clip();
+          drawCoverImageAt(targetCtx, m.img, cx - pw/2, cy - ph/2, pw, ph); targetCtx.restore();
+          targetCtx.strokeStyle = th.glow; targetCtx.lineWidth = 3.5 * sx;
+          targetCtx.beginPath(); targetCtx.roundRect(cx - pw/2, cy - ph/2, pw, ph, 20 * sx); targetCtx.stroke();
+        } else {
+          const aspect = m.img.naturalWidth / Math.max(1, m.img.naturalHeight);
+          const ph = r * 2.4, pw = ph * aspect;
+          targetCtx.drawImage(m.img, cx - pw/2, cy - ph/2, pw, ph); targetCtx.restore();
+        }
+      }
+
+      if (state.logo.on && state.logo.img) {
+        const lg = state.logo, lw = 104 * sx * lg.size;
+        const lh = lw * (lg.img.naturalHeight / Math.max(1, lg.img.naturalWidth)), pad = 38 * sx;
+        let lx = pad, ly = pad;
+        if (lg.pos === 'tr') { lx = w - lw - pad; ly = pad; }
+        else if (lg.pos === 'bl') { lx = pad; ly = h - lh - pad; }
+        else if (lg.pos === 'br') { lx = w - lw - pad; ly = h - lh - pad; }
+        targetCtx.save(); targetCtx.globalAlpha = lg.opacity; targetCtx.drawImage(lg.img, lx, ly, lw, lh); targetCtx.restore();
+      }
+
+      if (state.effects.on && !skipDynamicEffects) {
+        targetCtx.save();
+        if (state.effects.type === 'rays') {
+          const g = targetCtx.createRadialGradient(w * 0.72, h * 0.25, 10, w * 0.72, h * 0.25, w * 0.65);
+          g.addColorStop(0, 'rgba(255,224,150,0.28)'); g.addColorStop(1, 'rgba(255,224,150,0)');
+          targetCtx.fillStyle = g; targetCtx.fillRect(0, 0, w, h);
+        } else {
+          const cnt = state.effects.density, isBokeh = state.effects.type === 'bokeh';
+          for (let i = 0; i < cnt; i++) {
+            const px = ((i * 113 + tSec * (18 + (i % 5) * 6)) % 1280) * sx;
+            const py = (720 - ((i * 73 + tSec * (22 + (i % 4) * 8)) % 720)) * sy;
+            const rad = (isBokeh ? (6 + (i % 5) * 3.5) : (2 + (i % 3) * 1.4)) * sx;
+            targetCtx.globalAlpha = (isBokeh ? 0.22 : 0.45) + 0.3 * Math.sin(tSec * 2 + i);
+            targetCtx.fillStyle = th.glow;
+            targetCtx.beginPath(); targetCtx.arc(px, py, rad, 0, Math.PI * 2); targetCtx.fill();
+          }
+        }
+        targetCtx.restore();
+      }
+
+      if (state.stickers.on) {
+        targetCtx.save();
+        if (state.stickers.waveform && !skipDynamicEffects) {
+          targetCtx.fillStyle = th.glow; targetCtx.globalAlpha = 0.85;
+          for (let i = 0; i < 34; i++) {
+            const bh = (10 + Math.abs(Math.sin(tSec * 5 + i * 0.55)) * 34) * sy;
+            targetCtx.beginPath(); targetCtx.roundRect((74 + i * 13) * sx, 668 * sy - bh, 6.5 * sx, bh, 3 * sx); targetCtx.fill();
+          }
+        }
+        if (state.stickers.subscribe) {
+          const bx = w - 285 * sx, by = h - 74 * sy, bw = 235 * sx, bh = 42 * sy;
+          targetCtx.globalAlpha = 0.92;
+          targetCtx.fillStyle = 'rgba(18,12,6,0.78)'; targetCtx.strokeStyle = th.glow; targetCtx.lineWidth = 1.6 * sx;
+          targetCtx.beginPath(); targetCtx.roundRect(bx, by, bw, bh, 21 * sx); targetCtx.fill(); targetCtx.stroke();
+          targetCtx.fillStyle = '#fff'; targetCtx.font = `700 ${Math.round(16 * sx)}px "${state.font}", sans-serif`;
+          targetCtx.textAlign = 'center'; targetCtx.textBaseline = 'middle';
+          targetCtx.fillText('🔔 Like & Subscribe', bx + bw / 2, by + bh / 2 + 1 * sy);
+        }
+        if (state.stickers.wheel) {
+          targetCtx.font = `${Math.round(44 * sx)}px sans-serif`; targetCtx.fillStyle = th.glow;
+          targetCtx.textAlign = 'center'; targetCtx.fillText('☸️', w - 68 * sx, 68 * sy);
+        }
+        targetCtx.restore();
+      }
+
+      // Safe Zone Guides for TikTok/Reels (9:16) and YouTube (16:9)
+      if (showGuides && state.showSafeZone) {
+        targetCtx.save();
+        targetCtx.strokeStyle = 'rgba(239, 68, 68, 0.72)';
+        targetCtx.setLineDash([8, 6]);
+        targetCtx.lineWidth = 2;
+        if (state.aspect === '9:16') {
+          // TikTok/Reels right action icons + bottom caption danger zones
+          targetCtx.fillStyle = 'rgba(239, 68, 68, 0.14)';
+          targetCtx.fillRect(w * 0.80, h * 0.42, w * 0.20, h * 0.38);
+          targetCtx.fillRect(0, h * 0.80, w, h * 0.20);
+          targetCtx.strokeRect(w * 0.06, h * 0.12, w * 0.74, h * 0.68);
+        } else {
+          // YouTube 16:9 / 1:1 90% title-safe box
+          targetCtx.strokeRect(w * 0.05, h * 0.05, w * 0.90, h * 0.90);
+        }
+        targetCtx.restore();
+      }
+
+      // Snap-to-center visual guide while dragging
+      if (showGuides && state.snapCenter) {
+        targetCtx.save();
+        targetCtx.strokeStyle = 'rgba(240, 179, 80, 0.75)';
+        targetCtx.setLineDash([8 * sx, 6 * sx]);
+        targetCtx.lineWidth = 1.5 * sx;
+        targetCtx.beginPath(); targetCtx.moveTo(w / 2, 0); targetCtx.lineTo(w / 2, h); targetCtx.stroke();
+        targetCtx.restore();
+      }
+
+      const isCenteredTpl = ['center','quote','royal_arch','glass_card','corner_l','cinema_bar','float_pill','double_ring','lotus_crest','golden_glow','pagoda_base','clean_pure'].includes(state.template);
+      ['title', 'speaker', 'footer'].forEach(key => {
+        const cfg = state.texts[key];
+        if (!cfg.val) return;
+        targetCtx.save();
+        const fontSize = Math.round(cfg.size * sz * sx);
+        const weight = key === 'title' ? 700 : (key === 'speaker' ? 600 : 500);
+        targetCtx.font = `${weight} ${fontSize}px "${state.font}", "Noto Sans Myanmar", sans-serif`;
+        targetCtx.textBaseline = 'middle';
+        let drawX = cfg.x * sx, drawY = cfg.y * sy;
+        if (key === 'footer') targetCtx.textAlign = 'center';
+        else if (isCenteredTpl && !state.customPosUsed) { targetCtx.textAlign = 'center'; drawX = w / 2; }
+        else targetCtx.textAlign = 'left';
+
+        targetCtx.shadowColor = 'rgba(0,0,0,0.9)'; targetCtx.shadowBlur = cfg.glow * sx; targetCtx.shadowOffsetY = 2.5 * sy;
+        const maxTextW = targetCtx.textAlign === 'center' ? (w * 0.86) : Math.max(w * 0.45, w - drawX - 48 * sx);
+        const rawLines = String(cfg.val).split('\n');
+        const lines = [];
+        rawLines.forEach(rl => {
+          if (targetCtx.measureText(rl).width <= maxTextW) { lines.push(rl); return; }
+          const tokens = rl.includes(' ') ? rl.split(' ') : Array.from(rl);
+          const joiner = rl.includes(' ') ? ' ' : '';
+          let cur = '';
+          tokens.forEach(tk => {
+            const test = cur ? (cur + joiner + tk) : tk;
+            if (targetCtx.measureText(test).width > maxTextW && cur) { lines.push(cur); cur = tk; }
+            else cur = test;
+          });
+          if (cur) lines.push(cur);
+        });
+        const lineH = fontSize * 1.28;
+        const startY = drawY - ((lines.length - 1) * lineH) / 2;
+
+        lines.forEach((ln, li) => {
+          const ly = startY + li * lineH;
+          if (cfg.stroke > 0) {
+            targetCtx.strokeStyle = 'rgba(0,0,0,0.85)'; targetCtx.lineWidth = cfg.stroke * 2 * sx; targetCtx.lineJoin = 'round';
+            targetCtx.strokeText(ln, drawX, ly);
+          }
+          if (key === 'title' && state.goldTitle) {
+            const mg = targetCtx.createLinearGradient(0, ly - fontSize * 0.55, 0, ly + fontSize * 0.55);
+            mg.addColorStop(0.0, '#fff7cc');
+            mg.addColorStop(0.35, '#f5c24c');
+            mg.addColorStop(0.68, '#b87212');
+            mg.addColorStop(1.0, '#ffe89c');
+            targetCtx.fillStyle = mg;
+          } else {
+            targetCtx.fillStyle = cfg.color;
+          }
+          targetCtx.fillText(ln, drawX, ly);
+        });
+        targetCtx.restore();
+      });
+    }
+
+    function animatePreview(ts) {
+      renderComposition(ctx, canvas.width, canvas.height, ts / 1000, { showGuides: true });
+      requestAnimationFrame(animatePreview);
+    }
+    requestAnimationFrame(animatePreview);
+
+    // Drag with center snap
+    function getCanvasPt(e) {
+      const rect = canvas.getBoundingClientRect();
+      const src = e.touches ? e.touches[0] : e;
+      return { x: ((src.clientX - rect.left) / rect.width) * 1280, y: ((src.clientY - rect.top) / rect.height) * 720 };
+    }
+    canvas.addEventListener('pointerdown', (e) => {
+      const pt = getCanvasPt(e);
+      const isCenteredTpl = ['center','quote','royal_arch','glass_card','corner_l','cinema_bar','float_pill','double_ring','lotus_crest','golden_glow','pagoda_base','clean_pure'].includes(state.template);
+      let best = null, minD = 95;
+      ['title', 'speaker', 'footer'].forEach(k => {
+        const cfg = state.texts[k];
+        const refX = (k !== 'footer' && isCenteredTpl && !state.customPosUsed) ? 640 : cfg.x;
+        const dy = Math.abs(pt.y - cfg.y), dx = Math.abs(pt.x - refX);
+        const dist = dy < 48 && dx < 380 ? dy : Math.hypot(pt.x - refX, pt.y - cfg.y);
+        if (dist < minD) { minD = dist; best = k; }
+      });
+      if (best) {
+        state.dragKey = best;
+        if (!state.customPosUsed && isCenteredTpl && best !== 'footer') state.texts[best].x = 420;
+        state.customPosUsed = true;
+        state.dragOffset = { dx: pt.x - state.texts[best].x, dy: pt.y - state.texts[best].y };
+        canvas.classList.add('dragging');
+        document.getElementById('dragHint').classList.add('show');
+        canvas.setPointerCapture(e.pointerId);
+      }
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!state.dragKey) return;
+      const pt = getCanvasPt(e);
+      let nx = Math.max(30, Math.min(1250, pt.x - state.dragOffset.dx));
+      let ny = Math.max(45, Math.min(685, pt.y - state.dragOffset.dy));
+      if (state.dragKey === 'footer' && Math.abs(nx - 640) < 18) { nx = 640; state.snapCenter = true; }
+      else state.snapCenter = false;
+      state.texts[state.dragKey].x = nx;
+      state.texts[state.dragKey].y = ny;
+    });
+    canvas.addEventListener('pointerup', () => {
+      state.dragKey = null; state.snapCenter = false;
+      canvas.classList.remove('dragging'); document.getElementById('dragHint').classList.remove('show');
+    });
+    document.getElementById('btnResetTextPos').onclick = () => {
+      state.customPosUsed = false;
+      state.texts.title = { ...state.texts.title, ...DEFAULT_POS.title };
+      state.texts.speaker = { ...state.texts.speaker, ...DEFAULT_POS.speaker };
+      state.texts.footer = { ...state.texts.footer, ...DEFAULT_POS.footer };
+    };
+
+    // 5MB Resumable Chunked Upload
+    function fmtTime(sec) {
+      if (!sec || isNaN(sec)) return '0:00';
+      const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = Math.floor(sec % 60);
+      return h > 0 ? `${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}` : `${m}:${String(s).padStart(2,'0')}`;
+    }
+
+    async function uploadInChunks(file, kind, onProgress) {
+      const chunkSize = 5 * 1024 * 1024;
+      const totalChunks = Math.max(1, Math.ceil(file.size / chunkSize));
+      const uploadId = 'up_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+      let finalData = null;
+      for (let i = 0; i < totalChunks; i++) {
+        const start = i * chunkSize, end = Math.min(file.size, start + chunkSize);
+        const fd = new FormData();
+        fd.append('upload_id', uploadId);
+        fd.append('chunk_index', String(i));
+        fd.append('total_chunks', String(totalChunks));
+        fd.append('filename', file.name);
+        fd.append('kind', kind);
+        fd.append('file', file.slice(start, end), file.name);
+        let data = null, lastErr = null;
+        for (let attempt = 1; attempt <= 3; attempt++) {
+          try {
+            const res = await fetch('/api/upload/chunk', { method: 'POST', body: fd });
+            data = await res.json();
+            if (!res.ok) throw new Error(data.detail || 'Upload failed');
+            lastErr = null;
+            break;
+          } catch (ce) {
+            lastErr = ce;
+            if (attempt < 3) await new Promise(r => setTimeout(r, 1200 * attempt));
+          }
+        }
+        if (lastErr) throw lastErr;
+        finalData = data;
+        if (onProgress) onProgress(Math.round(((i + 1) / totalChunks) * 100));
+      }
+      return finalData;
+    }
+
+    async function handleAudioFile(file) {
+      if (!file) return;
+      const statusBox = document.getElementById('audioUploadStatus');
+      statusBox.classList.remove('hidden');
+      audioEl.src = URL.createObjectURL(file);
+      document.getElementById('audioTitleLabel').textContent = `✅ ${file.name}`;
+      document.getElementById('audioMetaLabel').textContent = `${(file.size / (1024*1024)).toFixed(1)} MB · Uploading...`;
+      try {
+        const data = await uploadInChunks(file, 'audio', (pct) => {
+          statusBox.textContent = `⏳ Chunk Upload: ${pct}% (${file.name})`;
+        });
+        state.audioSource = { serverPath: data.path, name: file.name, duration: data.duration || 0 };
+      state.clipQueue = [];
+      renderClipQueue();
+        document.getElementById('audioMetaLabel').textContent = `✅ Colab Ready · ${fmtTime(data.duration)} · ${(file.size / (1024*1024)).toFixed(1)} MB`;
+        statusBox.textContent = `✅ အသံဖိုင် အဆင်သင့်ဖြစ်ပါပြီ (${fmtTime(data.duration)}) — Next နှိပ်ပြီး ဆက်သွားနိုင်ပါသည်။`;
+        updateEstimates();
+      } catch (e) { statusBox.textContent = `❌ Upload Error: ${e.message}`; }
+    }
+
+    document.getElementById('audioFileInput').onchange = async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      await handleAudioFile(files[0]);
+      if (files.length > 1) {
+        state.batchAudios = [state.audioSource];
+        for (let i = 1; i < files.length; i++) {
+          const up = await uploadInChunks(files[i], 'audio');
+          state.batchAudios.push({ serverPath: up.path, name: files[i].name, duration: up.duration || 0 });
+        }
+        document.getElementById('batchCount').textContent = String(state.batchAudios.length);
+        document.getElementById('audioUploadStatus').textContent = `✅ Batch ဖိုင် ${state.batchAudios.length} ပုဒ် တင်ပြီးပါပြီ! Step 4 မှာ Batch Export နှိပ်နိုင်ပါသည်။`;
+      } else if (state.audioSource) {
+        state.batchAudios = [state.audioSource];
+        document.getElementById('batchCount').textContent = '1';
+      }
+    };
+    const dz = document.getElementById('audioDropzone');
+    dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('dragover'); });
+    dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
+    dz.addEventListener('drop', (e) => { e.preventDefault(); dz.classList.remove('dragover'); if (e.dataTransfer.files[0]) handleAudioFile(e.dataTransfer.files[0]); });
+
+    audioEl.onloadedmetadata = () => {
+      document.getElementById('timeDur').textContent = fmtTime(audioEl.duration);
+      if (state.audioSource && !state.audioSource.duration) { state.audioSource.duration = audioEl.duration; updateEstimates(); }
+    };
+    audioEl.ontimeupdate = () => {
+      document.getElementById('timeCur').textContent = fmtTime(audioEl.currentTime);
+      if (audioEl.duration) document.getElementById('seekBar').value = Math.round((audioEl.currentTime / audioEl.duration) * 1000);
+    };
+    document.getElementById('seekBar').oninput = (e) => { if (audioEl.duration) audioEl.currentTime = (e.target.value / 1000) * audioEl.duration; };
+    document.getElementById('btnPlay').onclick = () => {
+      if (!audioEl.src) return showToast('အဆင့် ၁ မှာ အသံဖိုင် အရင်ရွေးပေးပါ။');
+      if (audioEl.paused) { audioEl.play(); if (state.bgMode === 'video') bgVideoEl.play(); document.getElementById('btnPlay').textContent = '⏸ Pause Preview'; }
+      else { audioEl.pause(); if (state.bgMode === 'video') bgVideoEl.pause(); document.getElementById('btnPlay').textContent = '▶ Play Preview'; }
+    };
+    document.getElementById('btnThumb').onclick = () => {
+      const off = document.createElement('canvas'); off.width = state.res.w; off.height = state.res.h;
+      renderComposition(off.getContext('2d'), off.width, off.height, 1.2);
+      const a = document.createElement('a'); a.download = `Dhamma_Thumb_${state.res.w}x${state.res.h}.png`; a.href = off.toDataURL('image/png'); a.click();
+    };
+
+    // Drive Browser
+    let curDriveDir = '/content/drive/MyDrive';
+    async function loadDriveDir(dirPath) {
+      curDriveDir = dirPath;
+      document.getElementById('drivePathTxt').textContent = dirPath;
+      const list = document.getElementById('driveList');
+      list.innerHTML = '<div class="muted" style="padding:12px;">⏳ ဖိုင်များ ဖတ်နေသည်...</div>';
+      try {
+        const res = await fetch(`/api/drive/browse?path=${encodeURIComponent(dirPath)}`);
+        const data = await res.json();
+        if (!res.ok) { list.innerHTML = `<div class="notice-box">⚠️ ${data.detail}</div>`; return; }
+        list.innerHTML = '';
+        if (!data.items.length) { list.innerHTML = '<div class="muted" style="padding:12px;">ဒီဖိုဒါထဲမှာ အသံဖိုင် မရှိသေးပါ။</div>'; return; }
+        data.items.forEach(item => {
+          const row = document.createElement('div'); row.className = 'drive-row';
+          row.innerHTML = `<span>${item.is_dir ? '📁' : '🎧'} ${item.name}</span><span class="muted">${item.size_str || ''}</span>`;
+          row.onclick = async () => {
+            if (item.is_dir) loadDriveDir(item.path);
+            else {
+              closeDriveModal();
+              const statusBox = document.getElementById('audioUploadStatus');
+              statusBox.classList.remove('hidden');
+              statusBox.textContent = `✅ Google Drive ဖိုင် ရွေးပြီးပါပြီ: ${item.name}`;
+              document.getElementById('audioTitleLabel').textContent = `📁 ${item.name}`;
+              document.getElementById('audioMetaLabel').textContent = `Google Drive Direct · ${item.size_str}`;
+              audioEl.src = withPinUrl(`/api/stream?path=${encodeURIComponent(item.path)}`);
+              const probe = await fetch(`/api/probe?path=${encodeURIComponent(item.path)}`).then(r => r.json()).catch(() => ({ duration: 0 }));
+              state.audioSource = { serverPath: item.path, name: item.name, duration: probe.duration || 0 }; state.batchAudios = [state.audioSource]; document.getElementById('batchCount').textContent = '1';
+              document.getElementById('timeDur').textContent = fmtTime(probe.duration);
+              updateEstimates();
+            }
+          };
+          list.appendChild(row);
+        });
+      } catch (e) { list.innerHTML = `<div class="notice-box">❌ ${e.message}</div>`; }
+    }
+    document.getElementById('btnOpenDrive').onclick = () => { document.getElementById('driveModal').classList.add('open'); loadDriveDir(curDriveDir); };
+    window.closeDriveModal = () => document.getElementById('driveModal').classList.remove('open');
+    document.getElementById('btnDriveUp').onclick = () => {
+      if (curDriveDir === '/content/drive/MyDrive' || curDriveDir === '/content/drive') return;
+      loadDriveDir(curDriveDir.substring(0, curDriveDir.lastIndexOf('/')) || '/content/drive/MyDrive');
+    };
+
+    // Step 2 bindings
+    document.getElementById('bgCarousel').addEventListener('click', (e) => {
+      const btn = e.target.closest('.bg-card'); if (!btn) return;
+      document.querySelectorAll('#bgCarousel .bg-card').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active'); state.bgMode = 'preset'; state.bgPreset = btn.dataset.bg;
+      document.getElementById('coverModeTitle').textContent = '🖼️ ပုံ Cover သုံးထားတယ်';
+    });
+    document.getElementById('bgImgInput').onchange = (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      const im = new Image(); im.onload = () => { state.bgMode = 'image'; state.bgImgObj = im; document.getElementById('coverModeTitle').textContent = `🖼️ ကိုယ်ပိုင်ပုံ: ${f.name}`; };
+      im.src = URL.createObjectURL(f);
+    };
+    document.getElementById('bgVidInput').onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      bgVideoEl.src = URL.createObjectURL(f); bgVideoEl.play(); state.bgMode = 'video';
+      document.getElementById('coverModeTitle').textContent = `🎞️ Video Cover တင်နေသည်: ${f.name}`;
+      const up = await uploadInChunks(f, 'video');
+      state.bgVideoServerPath = up.path;
+      document.getElementById('coverModeTitle').textContent = `🎞️ Video Cover အဆင်သင့်: ${f.name}`;
+    };
+    document.getElementById('chkCoverZoom').onchange = (e) => {
+      state.coverZoom = e.target.checked;
+      document.getElementById('zoomLabel').textContent = e.target.checked ? '🔍 Cover Zoom ဖွင့်' : '🔍 Cover Zoom ပိတ်';
+      if (e.target.checked) document.getElementById('exportModeSelect').value = 'animated';
+      updateEstimates();
+    };
+    document.getElementById('themeCarousel').addEventListener('click', (e) => {
+      const btn = e.target.closest('.theme-card'); if (!btn) return;
+      document.querySelectorAll('#themeCarousel .theme-card').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active'); state.theme = btn.dataset.theme;
+      state.texts.speaker.color = THEMES[state.theme].glow; document.getElementById('colSpeaker').value = THEMES[state.theme].glow;
+    });
+    document.getElementById('tplCarousel').addEventListener('click', (e) => {
+      const btn = e.target.closest('.tpl-card'); if (!btn) return;
+      document.querySelectorAll('#tplCarousel .tpl-card').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active'); state.template = btn.dataset.tpl;
+    });
+    document.getElementById('tplSizeRange').oninput = (e) => { state.tplSize = Number(e.target.value) / 100; document.getElementById('tplSizeVal').textContent = `${e.target.value}%`; };
+
+    function bindAccSw(cardId, swId, pillId, lblId, cb) {
+      const sw = document.getElementById(swId);
+      sw.onchange = () => {
+        const on = sw.checked;
+        document.getElementById(cardId).classList.toggle('on', on);
+        if (on) document.getElementById(cardId).classList.add('open');
+        document.getElementById(pillId).textContent = on ? 'Switch ဖွင့်ထားသည်' : 'Switch ပိတ်ထားသည်';
+        document.getElementById(lblId).textContent = on ? 'ဖွင့်' : 'ပိတ်';
+        cb(on);
+      };
+    }
+
+    bindAccSw('accBlend', 'swBlend', 'blendPill', 'swBlendLbl', (on) => {
+      state.blend.on = on;
+      if (on && !state.blend.img && state.presetImgs['buddha']) {
+        state.blend.img = state.presetImgs['buddha'];
+      }
+    });
+    document.getElementById('blendFileInput').onchange = (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      const im = new Image();
+      im.onload = () => {
+        state.blend.img = im; state.blend.on = true;
+        document.getElementById('swBlend').checked = true;
+        document.getElementById('swBlend').dispatchEvent(new Event('change'));
+        showToast('✅ နောက်ခံအမှိန်ပုံ ထည့်သွင်းပြီးပါပြီ!', 'ok');
+      };
+      im.src = URL.createObjectURL(f);
+    };
+    document.getElementById('btnBlendPresetBuddha').onclick = () => {
+      if (state.presetImgs['buddha']) {
+        state.blend.img = state.presetImgs['buddha']; state.blend.on = true;
+        document.getElementById('swBlend').checked = true;
+        document.getElementById('swBlend').dispatchEvent(new Event('change'));
+        showToast('🙏 ဘုရားပုံတော် အမှိန်နောက်ခံ ဖွင့်ပြီးပါပြီ!', 'ok');
+      }
+    };
+    document.getElementById('blendOpacity').oninput = (e) => {
+      state.blend.opacity = Number(e.target.value) / 100;
+      document.getElementById('blendOpacityTxt').textContent = e.target.value + '%';
+    };
+    document.getElementById('blendScale').oninput = (e) => {
+      state.blend.scale = Number(e.target.value) / 100;
+      document.getElementById('blendScaleTxt').textContent = e.target.value + '%';
+    };
+    document.getElementById('blendPos').onchange = (e) => state.blend.pos = e.target.value;
+    document.getElementById('blendMode').onchange = (e) => state.blend.mode = e.target.value;
+
+    bindAccSw('accMonk', 'swMonk', 'monkPill', 'swMonkLbl', (on) => state.monk.on = on);
+    bindAccSw('accLogo', 'swLogo', 'logoPill', 'swLogoLbl', (on) => state.logo.on = on);
+    bindAccSw('accEffects', 'swEffects', 'effPill', 'swEffectsLbl', (on) => { state.effects.on = on; if (on) document.getElementById('exportModeSelect').value = 'animated'; updateEstimates(); });
+    bindAccSw('accStickers', 'swStickers', 'stkPill', 'swStickersLbl', (on) => { state.stickers.on = on; if (on && state.stickers.waveform) document.getElementById('exportModeSelect').value = 'animated'; updateEstimates(); });
+
+    document.getElementById('monkFileInput').onchange = (e) => { const f = e.target.files[0]; if (!f) return; const im = new Image(); im.onload = () => { state.monk.img = im; state.monk.on = true; document.getElementById('swMonk').checked = true; document.getElementById('swMonk').dispatchEvent(new Event('change')); }; im.src = URL.createObjectURL(f); };
+    document.getElementById('monkStyle').onchange = (e) => state.monk.style = e.target.value;
+    document.getElementById('monkSize').oninput = (e) => { state.monk.size = e.target.value / 100; document.getElementById('monkSizeTxt').textContent = `${e.target.value}%`; };
+    document.getElementById('monkX').oninput = (e) => state.monk.xPct = Number(e.target.value);
+
+    document.getElementById('logoFileInput').onchange = (e) => { const f = e.target.files[0]; if (!f) return; const im = new Image(); im.onload = () => { state.logo.img = im; state.logo.on = true; document.getElementById('swLogo').checked = true; document.getElementById('swLogo').dispatchEvent(new Event('change')); }; im.src = URL.createObjectURL(f); };
+    document.getElementById('logoPos').onchange = (e) => state.logo.pos = e.target.value;
+    document.getElementById('logoSize').oninput = (e) => { state.logo.size = e.target.value / 100; document.getElementById('logoSizeTxt').textContent = `${e.target.value}%`; };
+    document.getElementById('logoOpacity').oninput = (e) => state.logo.opacity = e.target.value / 100;
+
+    document.getElementById('effType').onchange = (e) => state.effects.type = e.target.value;
+    document.getElementById('effDensity').oninput = (e) => { state.effects.density = Number(e.target.value); document.getElementById('effDensityTxt').textContent = e.target.value; };
+    document.getElementById('chkWaveform').onchange = (e) => state.stickers.waveform = e.target.checked;
+    document.getElementById('chkSubscribe').onchange = (e) => state.stickers.subscribe = e.target.checked;
+    document.getElementById('chkDharmaWheel').onchange = (e) => state.stickers.wheel = e.target.checked;
+
+    function bindTxt(k, cap) {
+      document.getElementById(`in${cap}`).oninput = (e) => state.texts[k].val = e.target.value;
+      document.getElementById(`sz${cap}`).oninput = (e) => { state.texts[k].size = Number(e.target.value); document.getElementById(`sz${cap}Lbl`).textContent = e.target.value; };
+      document.getElementById(`col${cap}`).oninput = (e) => state.texts[k].color = e.target.value;
+      document.getElementById(`glow${cap}`).oninput = (e) => state.texts[k].glow = Number(e.target.value);
+      document.getElementById(`stroke${cap}`).oninput = (e) => state.texts[k].stroke = Number(e.target.value);
+    }
+    bindTxt('title', 'Title'); bindTxt('speaker', 'Speaker'); bindTxt('footer', 'Footer');
+
+    document.getElementById('fontList').addEventListener('click', (e) => {
+      if (e.target.closest('.del-font-btn')) return;
+      const item = e.target.closest('.font-item'); if (!item) return;
+      document.querySelectorAll('#fontList .font-item').forEach(i => i.classList.remove('active'));
+      item.classList.add('active'); state.font = item.dataset.font;
+    });
+    document.getElementById('customFontInput').onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      const fName = 'UserFont_' + Date.now();
+      const face = new FontFace(fName, await f.arrayBuffer());
+      await face.load(); document.fonts.add(face);
+      const div = document.createElement('div'); div.className = 'font-item active'; div.dataset.font = fName;
+      div.innerHTML = `<div class="font-preview-left"><span class="font-sample" style="font-family:'${fName}';">တရား</span><span class="font-meta">${f.name}</span></div><button class="del-font-btn">🗑️ ဖျက်မယ်</button>`;
+      div.querySelector('.del-font-btn').onclick = (ev) => { ev.stopPropagation(); if (state.font === fName) state.font = 'Noto Sans Myanmar'; div.remove(); };
+      document.querySelectorAll('#fontList .font-item').forEach(i => i.classList.remove('active'));
+      document.getElementById('fontList').appendChild(div); state.font = fName;
+    };
+
+    function syncResButtonsForAspect() {
+      const tiers = state.aspect === '9:16'
+        ? [[720,1280,220,'HD 720p'], [1080,1920,380,'Full HD 1080p'], [1440,2560,640,'2K QHD']]
+        : state.aspect === '1:1'
+        ? [[720,720,180,'HD 720p'], [1080,1080,320,'Full HD 1080p'], [1440,1440,540,'2K QHD']]
+        : [[1280,720,220,'HD 720p'], [1920,1080,380,'Full HD 1080p'], [2560,1440,640,'2K QHD']];
+      const btns = document.querySelectorAll('#resSeg .res-btn');
+      btns.forEach((b, idx) => {
+        const [w, h, mbhr, lbl] = tiers[idx];
+        b.dataset.w = w; b.dataset.h = h; b.dataset.mbhr = mbhr;
+        b.innerHTML = `${lbl}<br>${w}×${h}`;
+        if (b.classList.contains('active')) state.res = { w, h, mbhr };
+      });
+    }
+    document.getElementById('resSeg').addEventListener('click', (e) => {
+      const btn = e.target.closest('.res-btn'); if (!btn) return;
+      document.querySelectorAll('#resSeg .res-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active'); state.res = { w: Number(btn.dataset.w), h: Number(btn.dataset.h), mbhr: Number(btn.dataset.mbhr) };
+      updateEstimates();
+    });
+    document.getElementById('exportModeSelect').onchange = updateEstimates;
+
+    function updateEstimates() {
+      const hrs = (state.audioSource && state.audioSource.duration > 0) ? (state.audioSource.duration / 3600) : 1.0;
+      const mode = document.getElementById('exportModeSelect').value;
+      const mult = (mode === 'animated' || state.bgMode === 'video') ? 2.4 : 1.0;
+      document.getElementById('estSizeVal').textContent = `~ ${Math.max(5, Math.round(state.res.mbhr * hrs * mult))} MB`;
+      document.getElementById('estSizeDesc').textContent = state.audioSource?.duration
+        ? `ခန့်မှန်း ဖိုင်ဆိုဒ် (${fmtTime(state.audioSource.duration)} စာ)` : 'ခန့်မှန်း ဖိုင်ဆိုဒ် (၁ နာရီစာ)';
+      document.getElementById('estTimeVal').textContent = (mode === 'animated' || state.bgMode === 'video') ? '~ ၁-၂ မိနစ်' : '~ ၁၅-၄၀ စက္ကန့်';
+    }
+
+    function runExportJob(previewSeconds = null, batchLabel = '') {
+      return new Promise(async (resolve) => {
+      if (!state.audioSource || !state.audioSource.serverPath) { showToast('အဆင့် ၁ မှာ အသံဖိုင် အရင်ရွေးပေးပါ။'); state.step = 1; syncStepUI(); return resolve(false); }
+      const btn = document.getElementById('btnExport');
+      const panel = document.getElementById('exportProgressPanel');
+      const stageTxt = document.getElementById('expStageText');
+      const pctTxt = document.getElementById('expPctText');
+      const fill = document.getElementById('expFill');
+      const detailTxt = document.getElementById('expDetailText');
+      const dlArea = document.getElementById('expDownloadArea');
+
+      const testBtn = document.getElementById('btnTest8s');
+      const batchBtn = document.getElementById('btnBatchExport');
+      btn.disabled = true; testBtn.disabled = true; batchBtn.disabled = true; requestKeepAwake();
+      panel.classList.remove('hidden'); dlArea.classList.add('hidden');
+      document.getElementById('expCancelArea').classList.remove('hidden');
+      pctTxt.textContent = '8%'; fill.style.width = '8%'; stageTxt.textContent = '16:9 HD Layer ပြင်ဆင်နေသည်...';
+
+      const w = state.res.w, h = state.res.h, exportMode = document.getElementById('exportModeSelect').value;
+      const offFull = document.createElement('canvas'); offFull.width = w; offFull.height = h;
+      renderComposition(offFull.getContext('2d'), w, h, 1.0, { skipDynamicEffects: exportMode === 'real_waveform' });
+      const fullPng = offFull.toDataURL('image/png');
+
+      let bgPng = null, overlayPng = null;
+      if (state.bgMode === 'video' || exportMode === 'animated' || exportMode === 'slideshow') {
+        const offOv = document.createElement('canvas'); offOv.width = w; offOv.height = h;
+        renderComposition(offOv.getContext('2d'), w, h, 1.0, { skipBackground: true, skipDynamicEffects: true });
+        overlayPng = offOv.toDataURL('image/png');
+        if (state.bgMode !== 'video') {
+          const offBg = document.createElement('canvas'); offBg.width = w; offBg.height = h;
+          const bctx = offBg.getContext('2d');
+          const srcImg = (state.bgMode === 'image' && state.bgImgObj) ? state.bgImgObj : state.presetImgs[state.bgPreset];
+          if (srcImg) drawCoverImage(bctx, srcImg, w, h, 1.0);
+          bctx.fillStyle = THEMES[state.theme].tint; bctx.fillRect(0, 0, w, h);
+          bgPng = offBg.toDataURL('image/jpeg', 0.94);
+        }
+      }
+
+      try {
+        const startRes = await fetch('/api/export', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            audio_path: state.audioSource.serverPath,
+            width: w, height: h,
+            mode: state.bgMode === 'video' ? 'video_cover' : exportMode,
+            video_cover_path: state.bgVideoServerPath,
+            full_png: fullPng, bg_png: bgPng, overlay_png: overlayPng,
+            anim: { zoom: state.coverZoom, effects: state.effects.on, eff_type: state.effects.type, eff_density: state.effects.density, waveform: state.stickers.on && state.stickers.waveform, glow_hex: THEMES[state.theme].glow },
+            slideshow_paths: state.slideshowPaths,
+            slideshow_sec: 10,
+            normalize_audio: document.getElementById('chkNormAudio').checked,
+            denoise_audio: document.getElementById('chkDenoise').checked,
+            trim_silence: document.getElementById('chkTrimSilence').checked,
+            intro_outro_fade: document.getElementById('chkFade').checked,
+            add_bell: document.getElementById('chkBell').checked,
+            publishing_bundle: document.getElementById('chkBundle').checked,
+            save_to_drive: document.getElementById('chkSaveDrive').checked,
+            title_slug: (state.texts.title.val || 'Dhamma_Video').slice(0, 40),
+            speaker_name: (state.texts.speaker.val || ''),
+            preview_seconds: previewSeconds,
+            clip_start: document.getElementById('inClipStart').value.trim() || null,
+            clip_end: document.getElementById('inClipEnd').value.trim() || null,
+            srt_path: state.srtPath,
+            ticker_text: document.getElementById('inTicker').value.trim(),
+            bgm_path: state.bgmPath,
+            bgm_volume: state.bgmVol,
+            intro_path: state.introPath,
+            outro_path: state.outroPath,
+            telegram_bot_token: document.getElementById('chkTelegram').checked ? document.getElementById('inTgToken').value.trim() : null,
+            telegram_chat_id: document.getElementById('chkTelegram').checked ? document.getElementById('inTgChatId').value.trim() : null,
+            telegram_send_media: document.getElementById('chkTgMedia').checked
+          })
+        });
+        const startData = await startRes.json();
+        if (!startRes.ok) throw new Error(startData.detail || 'Export failed');
+        const jobId = startData.job_id;
+        activeJobId = jobId;
+        localStorage.setItem('DHAMMA_LAST_JOB', jobId);
+
+        const poll = setInterval(async () => {
+          try {
+            const st = await fetch(`/api/export/status/${jobId}`).then(r => r.json());
+            pctTxt.textContent = `${st.percent}%`; fill.style.width = `${st.percent}%`;
+            stageTxt.textContent = (batchLabel ? batchLabel + ' ' : '') + st.stage; detailTxt.textContent = st.detail;
+            if (st.status === 'done') {
+              clearInterval(poll); btn.disabled = false; testBtn.disabled = false; batchBtn.disabled = false;
+              const dlBtn = document.getElementById('btnDownloadMp4');
+              const vidUrl = withPinUrl(`/api/download/${jobId}`);
+              dlBtn.href = vidUrl; dlBtn.download = st.filename;
+              const resVid = document.getElementById('expResultVideo');
+              resVid.src = vidUrl;
+              const bBtn = document.getElementById('btnDownloadBundle');
+              if (st.bundle_name) {
+                bBtn.href = withPinUrl(`/api/download/file/${encodeURIComponent(st.bundle_name)}`);
+                bBtn.download = st.bundle_name;
+                bBtn.classList.remove('hidden');
+              } else {
+                bBtn.classList.add('hidden');
+              }
+              dlArea.classList.remove('hidden');
+              document.getElementById('expCancelArea').classList.add('hidden');
+              activeJobId = null;
+              loadExportsHistory();
+              releaseKeepAwake();
+              resolve(true);
+            } else if (st.status === 'error' || st.status === 'cancelled') {
+              document.getElementById('expCancelArea').classList.add('hidden');
+              activeJobId = null;
+              clearInterval(poll); btn.disabled = false; testBtn.disabled = false; batchBtn.disabled = false;
+              stageTxt.textContent = st.status === 'cancelled' ? '🛑 Export ရပ်တန့်လိုက်ပါပြီ' : '❌ Export မအောင်မြင်ပါ';
+              detailTxt.textContent = st.detail || st.error || '';
+              releaseKeepAwake();
+              resolve(false);
+            }
+          } catch (_) {}
+        }, 900);
+      } catch (err) {
+        btn.disabled = false; testBtn.disabled = false; batchBtn.disabled = false; document.getElementById('expCancelArea').classList.add('hidden');
+        stageTxt.textContent = '❌ Error'; detailTxt.textContent = err.message;
+        resolve(false);
+      }
+      });
+    }
+
+    // Track active job for Cancel + Auto-Resume on mobile reload
+    let activeJobId = null;
+    let activePollTimer = null;
+
+    async function loadExportsHistory() {
+      try {
+        const d = await fetch('/api/exports').then(r => r.json());
+        document.getElementById('diskFreeTxt').textContent = `Disk: ${d.disk_free_gb} GB free`;
+        const box = document.getElementById('exportsHistoryList');
+        if (!d.exports || !d.exports.length) {
+          box.innerHTML = '<div class="muted">Export ထုတ်ထားသော ဖိုင် မရှိသေးပါ။</div>';
+          return;
+        }
+        box.innerHTML = '';
+        d.exports.forEach(item => {
+          const row = document.createElement('div');
+          row.className = 'drive-row';
+          row.style.marginBottom = '6px';
+          row.innerHTML = `
+            <div style="min-width:0;flex:1;padding-right:8px;">
+              <div style="font-weight:600;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🎬 ${item.filename}</div>
+              <div class="muted" style="font-size:11px;">${item.size_mb} MB</div>
+            </div>
+            <div style="display:flex;gap:6px;flex-shrink:0;">
+              <a class="btn btn-gold btn-sm" href="${withPinUrl(`/api/download/file/${encodeURIComponent(item.filename)}`)}" download>⬇</a>
+              <button class="btn btn-dark btn-sm" data-del="${item.filename}">🗑️</button>
+            </div>
+          `;
+          row.querySelector('[data-del]').onclick = async () => {
+            await fetch(`/api/exports/${encodeURIComponent(item.filename)}`, { method: 'DELETE' });
+            loadExportsHistory();
+          };
+          box.appendChild(row);
+        });
+      } catch (_) {}
+    }
+
+    document.getElementById('btnCancelExport').onclick = async () => {
+      if (!activeJobId) return;
+      await fetch(`/api/export/cancel/${activeJobId}`, { method: 'POST' });
+    };
+
+    document.getElementById('btnExport').onclick = () => runExportJob(null);
+    document.getElementById('btnTest8s').onclick = () => runExportJob(8);
+
+    // Auto-refresh history when entering Step 4
+    const origSyncStep = syncStepUI;
+    syncStepUI = function() {
+      origSyncStep();
+      if (state.step === 4) loadExportsHistory();
+    };
+
+
+    // =========================================================================
+    // SAYADAW PHOTO LIBRARY (Google Drive + Local + Famous Name Quick-Fill)
+    // =========================================================================
+    const FAMOUS_SAYADAWS = ["မိုးကုတ်ဆရာတော်ဘုရားကြီး", "သီတဂူဆရာတော်ဘုရားကြီး", "ပါမောက္ခချုပ်ဆရာတော် ဒေါက်တာနန္ဒမာလာဘိဝံသ", "ဖြူးဆရာတော်ဘုရားကြီး", "မဟာစည်ဆရာတော်ဘုရားကြီး", "ဖားအောက်တောရဆရာတော်ဘုရားကြီး", "ချမ်းမြေ့ဆရာတော်ဘုရားကြီး", "အရှင်ဆေကိန္ဒ", "ဗန်းမော်ဆရာတော်ဘုရားကြီး", "ရွှေပါရမီတောရဆရာတော်"];
+
+    function renderFamousChips() {
+      const box = document.getElementById('famousSayadawChips');
+      box.innerHTML = '';
+      FAMOUS_SAYADAWS.forEach(name => {
+        const btn = document.createElement('button');
+        btn.className = 'btn btn-dark btn-sm';
+        btn.style.whiteSpace = 'nowrap';
+        btn.style.fontSize = '11px';
+        btn.style.padding = '5px 10px';
+        btn.textContent = '🙏 ' + name;
+        btn.onclick = () => {
+          state.texts.speaker.val = name;
+          document.getElementById('inSpeaker').value = name;
+          document.getElementById('saveSayadawName').value = name;
+        };
+        box.appendChild(btn);
+      });
+    }
+
+    async function loadSayadawLibrary() {
+      const box = document.getElementById('sayadawCarousel');
+      try {
+        const d = await fetch('/api/sayadaws').then(r => r.json());
+        if (!d.items || !d.items.length) {
+          box.innerHTML = '<div class="notice-box" style="width:100%;font-size:11.5px;">📁 Google Drive ထဲက <b>MyDrive/DhammaStudioHub/Sayadaws/</b> ဖိုဒါထဲ ဆရာတော်ပုံတွေ ထည့်ထားရင် (သို့) အောက်က <b>ပုံသိမ်းမယ်</b> နဲ့ တင်ထားရင် ဒီနေရာမှာ အမြဲပေါ်နေပါမယ်။</div>';
+          return;
+        }
+        box.innerHTML = '';
+        d.items.forEach(item => {
+          const card = document.createElement('button');
+          card.className = 'bg-card';
+          card.style.flex = '0 0 108px';
+          const imgUrl = withPinUrl(`/api/stream?path=${encodeURIComponent(item.path)}`);
+          card.innerHTML = `<img src="${imgUrl}" style="height:82px;object-fit:cover;object-position:top;" loading="lazy" /><div class="bg-card-label" style="font-size:10.5px;">${item.name}</div>`;
+          card.onclick = () => {
+            document.querySelectorAll('#sayadawCarousel .bg-card').forEach(c => c.classList.remove('active'));
+            card.classList.add('active');
+            const im = new Image();
+            im.crossOrigin = 'anonymous';
+            im.onload = () => {
+              state.monk.img = im;
+              state.monk.on = true;
+              document.getElementById('swMonk').checked = true;
+              document.getElementById('swMonk').dispatchEvent(new Event('change'));
+              // Auto-fill speaker name from Sayadaw photo name
+              state.texts.speaker.val = item.name;
+              document.getElementById('inSpeaker').value = item.name;
+            };
+            im.src = imgUrl;
+          };
+          box.appendChild(card);
+        });
+      } catch (e) {
+        box.innerHTML = `<div class="muted">Library load error: ${e.message}</div>`;
+      }
+    }
+
+    document.getElementById('btnRefreshSayadaws').onclick = loadSayadawLibrary;
+    document.getElementById('saveSayadawFile').onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      const nameVal = document.getElementById('saveSayadawName').value.trim() || f.name.replace(/\.[^.]+$/, '');
+      const fd = new FormData();
+      fd.append('name', nameVal);
+      fd.append('file', f);
+      try {
+        const res = await fetch('/api/sayadaws/save', { method: 'POST', body: fd }).then(r => r.json());
+        if (res.ok) {
+          await loadSayadawLibrary();
+          // Also apply immediately
+          const im = new Image();
+          im.crossOrigin = 'anonymous';
+          im.onload = () => {
+            state.monk.img = im; state.monk.on = true;
+            document.getElementById('swMonk').checked = true;
+            document.getElementById('swMonk').dispatchEvent(new Event('change'));
+            state.texts.speaker.val = res.name;
+            document.getElementById('inSpeaker').value = res.name;
+          };
+          im.src = withPinUrl(`/api/stream?path=${encodeURIComponent(res.path)}`);
+        }
+      } catch (err) {
+        showToast('Save error: ' + err.message);
+      }
+      e.target.value = '';
+    };
+
+    renderFamousChips();
+    loadSayadawLibrary();
+
+
+    // =========================================================================
+    // v9 ULTIMATE FEATURES: ASPECT RATIO, GOLD TEXT, SLIDESHOW, PRESETS, BATCH
+    // =========================================================================
+    document.getElementById('chkGoldTitle').onchange = (e) => state.goldTitle = e.target.checked;
+
+    // Multi-Aspect Ratio Switcher (16:9, 9:16, 1:1)
+    document.getElementById('ratioGroup').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-ratio]');
+      if (!btn) return;
+      document.querySelectorAll('#ratioGroup [data-ratio]').forEach(b => {
+        b.classList.remove('btn-gold'); b.classList.add('btn-dark');
+      });
+      btn.classList.remove('btn-dark'); btn.classList.add('btn-gold');
+      const ratio = btn.dataset.ratio;
+      state.aspect = ratio;
+      const stage = document.querySelector('.preview-stage');
+      document.querySelector('.ratio-tag').textContent = ratio;
+      if (ratio === '16:9') {
+        stage.style.aspectRatio = '16 / 9';
+        canvas.width = 1280; canvas.height = 720;
+        state.res = { w: 1920, h: 1080, mbhr: 380 };
+      } else if (ratio === '9:16') {
+        stage.style.aspectRatio = '9 / 16';
+        canvas.width = 720; canvas.height = 1280;
+        state.res = { w: 1080, h: 1920, mbhr: 380 };
+      } else {
+        stage.style.aspectRatio = '1 / 1';
+        canvas.width = 1080; canvas.height = 1080;
+        state.res = { w: 1080, h: 1080, mbhr: 320 };
+      }
+      syncResButtonsForAspect();
+      updateEstimates();
+    });
+
+    // Multi-Image Slideshow Upload
+    document.getElementById('bgSlideshowInput').onchange = async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      state.slideshowPaths = [];
+      document.getElementById('coverModeTitle').textContent = `🖼️🖼️ Slideshow ပုံ ${files.length} ပုံ တင်နေသည်...`;
+      // Preview first image immediately
+      const firstIm = new Image();
+      firstIm.onload = () => { state.bgMode = 'image'; state.bgImgObj = firstIm; };
+      firstIm.src = URL.createObjectURL(files[0]);
+      for (const f of files) {
+        const up = await uploadInChunks(f, 'image');
+        if (up && up.path) state.slideshowPaths.push(up.path);
+      }
+      document.getElementById('exportModeSelect').value = 'slideshow';
+      document.getElementById('coverModeTitle').textContent = `🖼️🖼️ Slideshow အဆင်သင့် (${state.slideshowPaths.length} ပုံ)`;
+      document.getElementById('coverTypeBadge').textContent = 'Slideshow';
+      document.getElementById('coverDescBadge').textContent = '🔄 ၁၀ စက္ကန့်တစ်ခါ ပုံပြောင်းမယ်';
+      updateEstimates();
+    };
+
+    // =========================================================================
+    // v11: MULTI-CHANNEL PROFILES (Google Drive + LocalStorage) & TELEGRAM
+    // =========================================================================
+    function collectCurrentProfileConfig() {
+      return {
+        theme: state.theme, template: state.template, tplSize: state.tplSize,
+        font: state.font, goldTitle: state.goldTitle, aspect: state.aspect,
+        texts: state.texts, effects: state.effects, stickers: state.stickers,
+        blend: { opacity: state.blend.opacity, scale: state.blend.scale, pos: state.blend.pos, mode: state.blend.mode },
+        ticker: document.getElementById('inTicker').value.trim(),
+        exportMode: document.getElementById('exportModeSelect').value,
+        bgmVol: state.bgmVol,
+        normAudio: document.getElementById('chkNormAudio').checked,
+        denoise: document.getElementById('chkDenoise').checked,
+        trimSilence: document.getElementById('chkTrimSilence').checked,
+        fade: document.getElementById('chkFade').checked,
+        bell: document.getElementById('chkBell').checked,
+        bundle: document.getElementById('chkBundle').checked,
+        telegram_send_media: document.getElementById('chkTgMedia').checked
+      };
+    }
+
+    function applyProfileConfig(p) {
+      state.theme = p.theme || 'gold';
+      state.template = p.template || 'classic';
+      state.tplSize = p.tplSize || 1.0;
+      state.font = p.font || 'Noto Sans Myanmar';
+      state.goldTitle = !!p.goldTitle;
+      if (p.texts) state.texts = JSON.parse(JSON.stringify(p.texts));
+      if (p.effects) state.effects = { ...state.effects, ...p.effects };
+      if (p.stickers) state.stickers = { ...state.stickers, ...p.stickers };
+      if (p.blend) {
+        state.blend = { ...state.blend, ...p.blend };
+        document.getElementById('blendOpacity').value = Math.round(state.blend.opacity * 100);
+        document.getElementById('blendOpacityTxt').textContent = Math.round(state.blend.opacity * 100) + '%';
+        document.getElementById('blendScale').value = Math.round(state.blend.scale * 100);
+        document.getElementById('blendScaleTxt').textContent = Math.round(state.blend.scale * 100) + '%';
+        document.getElementById('blendPos').value = state.blend.pos || 'center';
+        document.getElementById('blendMode').value = state.blend.mode || 'screen';
+      }
+
+      document.getElementById('inTitle').value = state.texts.title.val;
+      document.getElementById('inSpeaker').value = state.texts.speaker.val;
+      document.getElementById('inFooter').value = state.texts.footer.val;
+      document.getElementById('chkGoldTitle').checked = state.goldTitle;
+      document.getElementById('inTicker').value = p.ticker || '';
+      if (p.exportMode) document.getElementById('exportModeSelect').value = p.exportMode;
+      if (typeof p.bgmVol === 'number') {
+        state.bgmVol = p.bgmVol;
+        const pct = Math.round(p.bgmVol * 100);
+        document.getElementById('bgmVolRange').value = pct;
+        document.getElementById('bgmVolTxt').textContent = pct + '%';
+      }
+      document.getElementById('chkNormAudio').checked = !!p.normAudio;
+      document.getElementById('chkDenoise').checked = !!p.denoise;
+      document.getElementById('chkTrimSilence').checked = !!p.trimSilence;
+      document.getElementById('chkFade').checked = !!p.fade;
+      document.getElementById('chkBell').checked = !!p.bell;
+      if (typeof p.bundle === 'boolean') document.getElementById('chkBundle').checked = p.bundle;
+      if (typeof p.telegram_send_media === 'boolean') document.getElementById('chkTgMedia').checked = p.telegram_send_media;
+
+      // Sync Effects & Stickers accordion switches
+      const swEff = document.getElementById('swEffects');
+      swEff.checked = !!state.effects.on;
+      document.getElementById('accEffects').classList.toggle('on', swEff.checked);
+      document.getElementById('effPill').textContent = swEff.checked ? 'Switch ဖွင့်ထားပါပြီ' : 'Switch ပိတ်ထားပါပြီ';
+      document.getElementById('swEffectsLbl').textContent = swEff.checked ? 'ဖွင့်' : 'ပိတ်';
+      document.getElementById('effType').value = state.effects.type || 'gold';
+      document.getElementById('effDensity').value = state.effects.density || 30;
+      document.getElementById('effDensityTxt').textContent = state.effects.density || 30;
+
+      const swStk = document.getElementById('swStickers');
+      swStk.checked = !!state.stickers.on;
+      document.getElementById('accStickers').classList.toggle('on', swStk.checked);
+      document.getElementById('stkPill').textContent = swStk.checked ? 'Switch ဖွင့်ထားပါပြီ' : 'Switch ပိတ်ထားပါပြီ';
+      document.getElementById('swStickersLbl').textContent = swStk.checked ? 'ဖွင့်' : 'ပိတ်';
+      document.getElementById('chkWaveform').checked = !!state.stickers.waveform;
+      document.getElementById('chkSubscribe').checked = !!state.stickers.subscribe;
+      document.getElementById('chkDharmaWheel').checked = !!state.stickers.wheel;
+
+      document.getElementById('tplSizeRange').value = Math.round(state.tplSize * 100);
+      document.getElementById('tplSizeVal').textContent = Math.round(state.tplSize * 100) + '%';
+      document.querySelectorAll('#themeCarousel .theme-card').forEach(b => b.classList.toggle('active', b.dataset.theme === state.theme));
+      document.querySelectorAll('#tplCarousel .tpl-card').forEach(b => b.classList.toggle('active', b.dataset.tpl === state.template));
+      document.querySelectorAll('#fontList .font-item').forEach(b => b.classList.toggle('active', b.dataset.font === state.font));
+      if (p.aspect) {
+        const rBtn = document.querySelector(`#ratioGroup [data-ratio="${p.aspect}"]`);
+        if (rBtn) rBtn.click();
+      }
+      updateEstimates();
+    }
+
+    async function renderProfilesList() {
+      const box = document.getElementById('profilesList');
+      box.innerHTML = '<div class="muted" style="padding:10px;">⏳ Profiles ဖတ်နေသည်...</div>';
+      let profiles = {};
+      try {
+        const d = await fetch('/api/profiles').then(r => r.json());
+        profiles = d.profiles || {};
+        localStorage.setItem('DHAMMA_MULTI_PROFILES', JSON.stringify(profiles));
+      } catch (_) {
+        try { profiles = JSON.parse(localStorage.getItem('DHAMMA_MULTI_PROFILES') || '{}'); } catch (__) {}
+      }
+      const keys = Object.keys(profiles);
+      if (!keys.length) {
+        box.innerHTML = '<div class="muted" style="padding:12px;">သိမ်းထားသော Channel Profile မရှိသေးပါ။ အပေါ်တွင် နာမည်ရိုက်ပြီး 💾 သိမ်းမယ် နှိပ်ပါ။</div>';
+        return;
+      }
+      box.innerHTML = '';
+      keys.forEach(name => {
+        const cfg = profiles[name];
+        const row = document.createElement('div');
+        row.className = 'drive-row';
+        row.innerHTML = `
+          <div style="flex:1;min-width:0;padding-right:8px;">
+            <div style="font-weight:700;font-size:13px;">🗂️ ${name}</div>
+            <div class="muted" style="font-size:11px;">${cfg.aspect || '16:9'} · ${cfg.theme || 'gold'} · ${cfg.template || 'classic'}</div>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button class="btn btn-gold btn-sm" data-load-prof="${name}">သုံးမယ်</button>
+            <button class="btn btn-dark btn-sm" data-del-prof="${name}">🗑️</button>
+          </div>
+        `;
+        row.querySelector('[data-load-prof]').onclick = () => {
+          applyProfileConfig(cfg);
+          closeProfilesModal();
+        };
+        row.querySelector('[data-del-prof]').onclick = async () => {
+          if (!(await showConfirm(`"${name}" Profile ကို ဖျက်မှာ သေချာပါသလား?`))) return;
+          try { await fetch(`/api/profiles/${encodeURIComponent(name)}`, { method: 'DELETE' }); } catch (_) {}
+          delete profiles[name];
+          localStorage.setItem('DHAMMA_MULTI_PROFILES', JSON.stringify(profiles));
+          renderProfilesList();
+        };
+        box.appendChild(row);
+      });
+    }
+
+    window.closeProfilesModal = () => document.getElementById('profilesModal').classList.remove('open');
+    document.getElementById('btnOpenProfiles').onclick = () => {
+      document.getElementById('profilesModal').classList.add('open');
+      renderProfilesList();
+    };
+    document.getElementById('btnSaveProfileNow').onclick = async () => {
+      const name = document.getElementById('inProfileName').value.trim();
+      if (!name) return showToast('Profile နာမည် အရင်ရိုက်ထည့်ပေးပါ (ဥပမာ - YouTube Main)');
+      const config = collectCurrentProfileConfig();
+      try {
+        const localP = JSON.parse(localStorage.getItem('DHAMMA_MULTI_PROFILES') || '{}');
+        localP[name] = config;
+        localStorage.setItem('DHAMMA_MULTI_PROFILES', JSON.stringify(localP));
+      } catch (_) {}
+      try {
+        await fetch('/api/profiles', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, config })
+        });
+      } catch (_) {}
+      document.getElementById('inProfileName').value = '';
+      renderProfilesList();
+    };
+
+    // Telegram Settings Persistence & Test
+    const tgChk = document.getElementById('chkTelegram');
+    const tgFields = document.getElementById('tgFields');
+    const tgTok = document.getElementById('inTgToken');
+    const tgCid = document.getElementById('inTgChatId');
+
+    try {
+      const savedTg = JSON.parse(localStorage.getItem('DHAMMA_TG_CFG') || '{}');
+      if (savedTg.token) tgTok.value = savedTg.token;
+      if (savedTg.chatId) tgCid.value = savedTg.chatId;
+      if (savedTg.enabled) { tgChk.checked = true; tgFields.classList.remove('hidden'); }
+    } catch (_) {}
+
+    function saveTgLocal() {
+      localStorage.setItem('DHAMMA_TG_CFG', JSON.stringify({
+        enabled: tgChk.checked, token: tgTok.value.trim(), chatId: tgCid.value.trim()
+      }));
+    }
+    tgChk.onchange = () => { tgFields.classList.toggle('hidden', !tgChk.checked); saveTgLocal(); };
+    tgTok.oninput = saveTgLocal;
+    tgCid.oninput = saveTgLocal;
+
+    document.getElementById('btnTestTg').onclick = async () => {
+      const token = tgTok.value.trim(), chatId = tgCid.value.trim();
+      const stTxt = document.getElementById('tgStatusTxt');
+      if (!token || !chatId) return showToast('Bot Token နှင့် Chat ID နှစ်ခုလုံး ဖြည့်ပေးပါ။');
+      stTxt.textContent = '⏳ Telegram စမ်းပို့နေသည်...';
+      try {
+        const res = await fetch('/api/telegram/test', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ bot_token: token, chat_id: chatId })
+        });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.detail || 'Failed');
+        stTxt.textContent = '✅ Telegram Message ပို့ပြီးပါပြီ! ဖုန်းထဲမှာ စစ်ကြည့်ပါ။';
+      } catch (e) {
+        stTxt.textContent = '❌ ' + e.message;
+      }
+    };
+
+    // Batch Export Sequential Queue Button
+    document.getElementById('btnBatchExport').onclick = async () => {
+      const list = state.batchAudios.length ? state.batchAudios : (state.audioSource ? [state.audioSource] : []);
+      if (!list.length) return showToast('အဆင့် ၁ မှာ အသံဖိုင်များ အရင်ရွေးပေးပါ။');
+      if (!(await showConfirm(`တရားတော် ${list.length} ပုဒ်လုံးကို အစဉ်လိုက် (Batch Export) ထုတ်မှာ သေချာပါသလား?`))) return;
+      let doneCnt = 0;
+      for (let i = 0; i < list.length; i++) {
+        const item = list[i];
+        state.audioSource = item;
+        const cleanTitle = item.name.replace(/\.[^.]+$/, '');
+        state.texts.title.val = cleanTitle;
+        document.getElementById('inTitle').value = cleanTitle;
+        const ok = await runExportJob(null, `[${i + 1}/${list.length}]`);
+        if (ok) doneCnt++;
+        else break;
+      }
+      showToast(`📦 Batch Export ပြီးဆုံးပါပြီ! (${doneCnt}/${list.length} ပုဒ် အောင်မြင်)`);
+    };
+
+
+    // =========================================================================
+    // v10 CREATOR EDITION: SAFE ZONE, BGM, SRT, INTRO/OUTRO UPLOADS
+    // =========================================================================
+    document.getElementById('btnSafeZone').onclick = (e) => {
+      state.showSafeZone = !state.showSafeZone;
+      e.currentTarget.classList.toggle('btn-gold', state.showSafeZone);
+      e.currentTarget.classList.toggle('btn-dark', !state.showSafeZone);
+    };
+    document.getElementById('bgmVolRange').oninput = (e) => {
+      state.bgmVol = Number(e.target.value) / 100;
+      document.getElementById('bgmVolTxt').textContent = e.target.value + '%';
+    };
+    document.getElementById('bgmFileInput').onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      document.getElementById('bgmStatusTxt').textContent = '⏳ BGM တင်နေသည်...';
+      const up = await uploadInChunks(f, 'audio');
+      state.bgmPath = up.path;
+      document.getElementById('bgmStatusTxt').textContent = '✅ ' + f.name;
+    };
+    document.getElementById('srtFileInput').onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      document.getElementById('srtStatusTxt').textContent = '⏳ SRT တင်နေသည်...';
+      const up = await uploadInChunks(f, 'other');
+      state.srtPath = up.path;
+      document.getElementById('srtStatusTxt').textContent = '✅ ' + f.name;
+    };
+    document.getElementById('introVidInput').onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      document.getElementById('lblIntroBtn').childNodes[0].textContent = '⏳ Intro...';
+      const up = await uploadInChunks(f, 'video');
+      state.introPath = up.path;
+      document.getElementById('lblIntroBtn').childNodes[0].textContent = '✅ Intro Ready';
+    };
+    document.getElementById('outroVidInput').onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      document.getElementById('lblOutroBtn').childNodes[0].textContent = '⏳ Outro...';
+      const up = await uploadInChunks(f, 'video');
+      state.outroPath = up.path;
+      document.getElementById('lblOutroBtn').childNodes[0].textContent = '✅ Outro Ready';
+    };
+
+
+    document.getElementById('btnUnlockPin').onclick = async () => {
+      const p = document.getElementById('inAccessPin').value.trim();
+      const errEl = document.getElementById('pinErrTxt');
+      if (!p) { errEl.textContent = 'PIN ရိုက်ထည့်ပေးပါ'; return; }
+      const res = await _origFetch('/api/auth/verify', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin: p })
+      });
+      if (res.ok) {
+        dhammaPin = p;
+        sessionStorage.setItem('DHAMMA_PIN', p);
+        document.getElementById('pinModal').classList.remove('open');
+        showToast('✅ Unlock အောင်မြင်ပါပြီ!', 'ok');
+        loadSayadawLibrary();
+        loadExportsHistory();
+      } else {
+        errEl.textContent = '❌ PIN မမှန်ပါ။ ပြန်စစ်ပေးပါ။';
+      }
+    };
+
+    document.getElementById('btnCleanDisk').onclick = async () => {
+      if (!(await showConfirm('Upload တင်ထားသော ယာယီဖိုင် (Cache/Uploads) များကို ရှင်းလင်းမှာ သေချာပါသလား? (Export ထုတ်ပြီးသား MP4 များ မပျက်ပါ)'))) return;
+      try {
+        const d = await fetch('/api/cleanup', { method: 'POST' }).then(r => r.json());
+        document.getElementById('diskFreeTxt').textContent = `Disk: ${d.disk_free_gb} GB free`;
+        showToast(`🧹 ယာယီဖိုင် ${d.freed_mb} MB ရှင်းလင်းပြီးပါပြီ!`, 'ok');
+      } catch (e) {
+        showToast('❌ Cleanup error: ' + e.message, 'err');
+      }
+    };
+
+
+    // =========================================================================
+    // v14 ULTIMATE: SCREEN WAKE LOCK + MULTI-SHORTS BATCH CUTTER + WHISPER SRT
+    // =========================================================================
+    let wakeLockSentinel = null;
+    async function requestKeepAwake() {
+      try {
+        if ('wakeLock' in navigator && !wakeLockSentinel) {
+          wakeLockSentinel = await navigator.wakeLock.request('screen');
+        }
+      } catch (_) {}
+    }
+    async function releaseKeepAwake() {
+      try {
+        if (wakeLockSentinel) { await wakeLockSentinel.release(); wakeLockSentinel = null; }
+      } catch (_) {}
+    }
+
+    // Multi-Shorts Batch Cutter Queue
+    function renderClipQueue() {
+      const wrap = document.getElementById('clipQueueWrap');
+      const listEl = document.getElementById('clipQueueList');
+      const cntEl = document.getElementById('clipQueueCnt');
+      cntEl.textContent = String(state.clipQueue.length);
+      wrap.classList.toggle('hidden', state.clipQueue.length === 0);
+      listEl.innerHTML = '';
+      state.clipQueue.forEach((c, idx) => {
+        const row = document.createElement('div');
+        row.className = 'drive-row';
+        row.style.marginBottom = '0';
+        row.style.padding = '7px 10px';
+        row.innerHTML = `
+          <span style="font-size:12px;font-weight:600;">✂️ Clip #${idx + 1}: ${c.start || '00:00'} → ${c.end || 'အဆုံး'}</span>
+          <button class="btn btn-dark btn-sm" style="padding:3px 8px;font-size:11px;" data-rm-clip="${idx}">✕</button>
+        `;
+        row.querySelector('[data-rm-clip]').onclick = () => {
+          state.clipQueue.splice(idx, 1);
+          renderClipQueue();
+        };
+        listEl.appendChild(row);
+      });
+    }
+
+    document.getElementById('btnAddClipQueue').onclick = () => {
+      const s = document.getElementById('inClipStart').value.trim();
+      const e = document.getElementById('inClipEnd').value.trim();
+      if (!s && !e) return showToast('စတင်ချိန် သို့မဟုတ် ပြီးဆုံးချိန် အရင်ရိုက်ထည့်ပါ (ဥပမာ 05:20 - 06:20)', 'err');
+      state.clipQueue.push({ start: s || '00:00', end: e || '' });
+      document.getElementById('inClipStart').value = '';
+      document.getElementById('inClipEnd').value = '';
+      renderClipQueue();
+      showToast(`✂️ Shorts Clip #${state.clipQueue.length} ထည့်ပြီးပါပြီ!`, 'ok');
+    };
+
+    document.getElementById('btnExportMultiShorts').onclick = async () => {
+      if (!state.audioSource || !state.audioSource.serverPath) return showToast('အသံဖိုင် အရင်တင်ပေးပါ', 'err');
+      if (!state.clipQueue.length) return showToast('Clip အချိန်ပိုင်း အနည်းဆုံး ၁ ခု ထည့်ပေးပါ', 'err');
+      if (!(await showConfirm(`Shorts Clip ${state.clipQueue.length} ပုဒ်လုံးကို အစဉ်လိုက် Export ထုတ်မှာ သေချာပါသလား?`))) return;
+      state.step = 4;
+      syncStepUI();
+      await requestKeepAwake();
+      let done = 0;
+      const origTitle = state.texts.title.val;
+      for (let i = 0; i < state.clipQueue.length; i++) {
+        const c = state.clipQueue[i];
+        document.getElementById('inClipStart').value = c.start;
+        document.getElementById('inClipEnd').value = c.end;
+        state.texts.title.val = `${origTitle} (Part ${i + 1})`;
+        document.getElementById('inTitle').value = state.texts.title.val;
+        const ok = await runExportJob(null, `[Shorts ${i + 1}/${state.clipQueue.length}]`);
+        if (ok) done++; else break;
+      }
+      state.texts.title.val = origTitle;
+      document.getElementById('inTitle').value = origTitle;
+      document.getElementById('inClipStart').value = '';
+      document.getElementById('inClipEnd').value = '';
+      await releaseKeepAwake();
+      showToast(`🎉 Multi-Shorts Export ပြီးဆုံးပါပြီ! (${done}/${state.clipQueue.length} ပုဒ်)`, 'ok');
+    };
+
+    // Free Whisper Auto-SRT Generator
+    document.getElementById('btnAutoSrt').onclick = async () => {
+      if (!state.audioSource || !state.audioSource.serverPath) {
+        return showToast('အဆင့် ၁ မှာ အသံဖိုင် အရင်တင်ပေးပါ', 'err');
+      }
+      const btn = document.getElementById('btnAutoSrt');
+      const prog = document.getElementById('whisperProgTxt');
+      btn.disabled = true;
+      prog.textContent = '⏳ Colab GPU Whisper စတင်နေသည်...';
+      await requestKeepAwake();
+      try {
+        const res = await fetch('/api/whisper/transcribe', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            audio_path: state.audioSource.serverPath,
+            language: document.getElementById('whisperLang').value,
+            model_size: document.getElementById('whisperModel').value,
+            clip_start: document.getElementById('inClipStart').value.trim() || null,
+            clip_end: document.getElementById('inClipEnd').value.trim() || null
+          })
+        });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.detail || 'Whisper start failed');
+        const wid = d.whisper_id;
+        const timer = setInterval(async () => {
+          try {
+            const st = await fetch(`/api/whisper/status/${wid}`).then(r => r.json());
+            prog.textContent = `${st.stage} (${st.percent}%) ${st.detail ? '· ' + st.detail : ''}`;
+            if (st.status === 'done') {
+              clearInterval(timer);
+              btn.disabled = false;
+              state.srtPath = st.srt_path;
+              document.getElementById('srtStatusTxt').textContent = `✅ Auto-SRT (${st.count} ကြောင်း)`;
+              await releaseKeepAwake();
+              showToast(`🎙️ Auto-SRT (${st.count} ကြောင်း) အလိုအလျောက် ချိတ်ပြီးပါပြီ!`, 'ok');
+            } else if (st.status === 'error') {
+              clearInterval(timer);
+              btn.disabled = false;
+              await releaseKeepAwake();
+              showToast('❌ Whisper Error: ' + (st.error || st.detail), 'err');
+            }
+          } catch (_) {}
+        }, 1200);
+      } catch (e) {
+        btn.disabled = false;
+        prog.textContent = '❌ ' + e.message;
+        await releaseKeepAwake();
+        showToast('❌ ' + e.message, 'err');
+      }
+    };
+
+    checkPinAuth();
+
+    syncStepUI();
+    loadExportsHistory();
+  </script>
+</body>
+</html>

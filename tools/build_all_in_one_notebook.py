@@ -1,0 +1,170 @@
+"""Builds tools/dramaflow_dhamma_all_in_one_colab.ipynb: ONE Colab notebook that runs the DramaFlow backend AND the user's
+Dhamma Studio Hub Pro v14 server together (two local servers, two Cloudflare tunnels, two URLs).
+
+The DramaFlow cells come from build_standalone_notebook.py (so they can never drift from the backend code). The Dhamma
+files in tools/dhamma_hub/ (index.html, server.py, setup_cell.py) are the user's own, copied unchanged from their notebook.
+Only two things are new here: the intro and the launcher cell (no `pkill -f uvicorn` of everything, which would kill the
+other server). Run from the repo root:  python3 tools/build_all_in_one_notebook.py   (add --check to only compare)."""
+import base64
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import build_standalone_notebook as std  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+HUB = ROOT / "tools" / "dhamma_hub"
+OUT = ROOT / "tools" / "dramaflow_dhamma_all_in_one_colab.ipynb"
+
+INTRO = """# DramaFlow + Dhamma Studio Hub — Backend နှစ်ခု၊ Notebook တစ်ခု
+DramaFlow backend (Recap · Link ဆွဲ · Creator Studio · Nursery · Colab Render) နဲ့ **Dhamma Studio Hub Pro v14** (Whisper Auto-SRT · Multi-Shorts · Live Preview) ကို Colab တစ်ခုတည်းမှာ တစ်ပြိုင်နက် run တယ်။ Server နှစ်ခုက သီးခြားစီ (port 8000 နဲ့ 7860) ပြေးပြီး **URL နှစ်ခု** ထွက်မယ် — တစ်ခုချင်း ကုဒ်ကို မပြင်ထားဘူး။
+
+**သုံးပုံ**
+1. Colab > File > Upload notebook > ဒီဖိုင်ကို ရွေး (GPU runtime ရွေးရင် Whisper / FFmpeg ပိုမြန်တယ်)
+2. Cell တွေကို အစီအစဉ်အတိုင်း **တစ်ခုချင်း run** (Cell 1 → … → Cell 5e Dhamma setup → နောက်ဆုံး Launcher cell)
+3. Launcher က ထုတ်ပေးတဲ့ URL ၂ ခု:
+   - `https://….trycloudflare.com#TOKEN` → DramaFlow app ရဲ့ **Backend ကွက်**
+   - `https://….trycloudflare.com` → DramaFlow app > **Dhamma Studio Hub** ရဲ့ URL ကွက် (📋 နဲ့ paste)
+4. Colab ရပ်ရင်/ပိတ်ရင် URL နှစ်ခုလုံး ပြောင်းမယ် — Launcher cell ကို ပြန် run ပြီး အသစ်ယူ။ Dhamma မလိုရင် Launcher ထဲ `START_DHAMMA` ကို ပိတ်ပါ။
+
+**သတိ:** GPU တစ်ခုတည်းကို နှစ်ခုလုံး မျှသုံးတယ် — Whisper ကို နှစ်ခုတပြိုင်နက် မ run ပါနဲ့ (memory ပြည့်နိုင်တယ်)။ DramaFlow Studio ဖိုင်တွေက Colab runtime နဲ့အတူ ပျောက်မယ် (Cell 5d နဲ့ Drive သိမ်းလို့ရ)။
+**YouTube cookies / upload:** Cell 5b၊ 5c က DramaFlow အတွက်ပဲ (ရွေးချယ်ခွင့်)။
+"""
+
+DHAMMA_HEAD = """# Cell 5e: Dhamma Studio Hub Pro v14 — setup (ရွေးချယ်ခွင့်၊ Dhamma မသုံးရင် ကျော်လို့ရ — FFmpeg, မြန်မာဖောင့်, HD ရှုခင်းပုံ ၂၀ မျိုး)
+# (ခင်ဗျားရဲ့ မူရင်း "၁။ Setup" cell ကို မပြင်ဘဲ ထည့်ထားတယ်)
+"""
+
+
+def files_cell():
+    idx = base64.b64encode((HUB / "index.html").read_bytes()).decode()
+    srv = base64.b64encode((HUB / "server.py").read_bytes()).decode()
+    return f'''# Cell 5f: Dhamma Studio Hub Pro v14 — page + server ဖိုင် ရေးထည့် (ခင်ဗျားရဲ့ မူရင်း index.html / server.py၊ မပြင်ဘူး)
+import base64
+from pathlib import Path
+
+APP_DIR = Path("/content/dhamma_pro")
+APP_DIR.mkdir(parents=True, exist_ok=True)
+(APP_DIR / "index.html").write_bytes(base64.b64decode("{idx}"))
+(APP_DIR / "server.py").write_bytes(base64.b64decode("{srv}"))
+print("Dhamma Studio Hub ဖိုင်တွေ ရေးပြီး:", [p.name for p in APP_DIR.iterdir() if p.is_file()])'''
+
+
+LAUNCHER = '''# Cell 6: DramaFlow + Dhamma Studio Hub — server နှစ်ခု၊ URL နှစ်ခု (ဒီ cell က ဆက်လည်ပတ်နေရမယ် — မရပ်ပါနဲ့)
+import os, re, secrets, subprocess, threading, time
+from pathlib import Path
+
+START_DHAMMA = True  # @param {type:"boolean"}
+ACCESS_PIN = ""  # @param {type:"string"}
+
+# ဒီ cell ကို ပြန် run ရင် အရင် server / tunnel တွေကိုပဲ ရပ် (တခြား process ကို မထိဘူး)
+for pat in ("uvicorn main:app", "uvicorn server:app", "cloudflared tunnel"):
+    subprocess.run(["pkill", "-f", pat], stderr=subprocess.DEVNULL)
+time.sleep(1)
+
+
+def open_tunnel(port):
+    proc = subprocess.Popen(["cloudflared", "tunnel", "--url", f"http://localhost:{port}", "--no-autoupdate"],
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    url = None
+    for line in proc.stdout:
+        m = re.search(r"https://[a-zA-Z0-9-]+\\.trycloudflare\\.com", line)
+        if m:
+            url = m.group(0)
+            break
+    threading.Thread(target=lambda: [None for _ in proc.stdout], daemon=True).start()  # keep the tunnel's pipe drained
+    return proc, url
+
+
+# 1) DramaFlow backend (port 8000)
+TOKEN = secrets.token_urlsafe(18)
+df_server = subprocess.Popen(
+    ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--log-level", "warning"],
+    cwd="/content/dramaflow_backend", env=dict(os.environ, APP_TOKEN=TOKEN),
+)
+time.sleep(4)
+if df_server.poll() is not None:
+    raise SystemExit("DramaFlow server မတက်ဘူး — အပေါ်က error ကို ကြည့်ပါ (Cell 1 run ပြီးလား)")
+
+# 2) Dhamma Studio Hub (port 7860), only when asked and when Cell 5e / 5f were run
+dh_server = None
+dhamma_dir = Path("/content/dhamma_pro")
+if START_DHAMMA:
+    if not (dhamma_dir / "server.py").exists():
+        print("⚠️ Dhamma ဖိုင် မရှိသေးဘူး — Cell 5e နဲ့ 5f ကို အရင် run ပါ။ DramaFlow ကိုပဲ စတင်မယ်။")
+    else:
+        denv = dict(os.environ)
+        if ACCESS_PIN.strip():
+            denv["DHAMMA_ACCESS_PIN"] = ACCESS_PIN.strip()
+        else:
+            denv.pop("DHAMMA_ACCESS_PIN", None)
+        dh_server = subprocess.Popen(
+            ["uvicorn", "server:app", "--host", "127.0.0.1", "--port", "7860", "--app-dir", str(dhamma_dir)],
+            stdout=open("/tmp/dhamma_server.log", "w"), stderr=subprocess.STDOUT, env=denv,
+        )
+        time.sleep(3)
+        if dh_server.poll() is not None:
+            print("⚠️ Dhamma server မတက်ဘူး — /tmp/dhamma_server.log ထဲက နောက်ဆုံးစာတန်းတွေ:")
+            print(Path("/tmp/dhamma_server.log").read_text(errors="replace")[-1500:])
+            dh_server = None
+
+print("Public URL တွေ ခဏစောင့်ပါ ...")
+df_tunnel, df_url = open_tunnel(8000)
+dh_tunnel, dh_url = open_tunnel(7860) if dh_server else (None, None)
+
+print("\\n" + "=" * 70)
+print("1) DramaFlow app ရဲ့ Backend ကွက်မှာ ဒီတစ်ကြောင်းလုံး ကူးထည့်ပါ:")
+print(f"{df_url}#{TOKEN}" if df_url else "(URL မရဘူး — cell ကို ပြန် run ပါ)")
+if dh_server:
+    print("\\n2) DramaFlow app > Dhamma Studio Hub > URL ကွက်မှာ ထည့်ပါ (📋 နှိပ်ရင် paste):")
+    print(dh_url or "(URL မရဘူး — cell ကို ပြန် run ပါ)")
+    if ACCESS_PIN.strip():
+        print("   PIN ကို page ထဲမှာ ထည့်ရမယ်။")
+print("=" * 70)
+
+# keep the cell (and the servers + tunnels) alive; say so if one dies
+while True:
+    time.sleep(60)
+    if df_server.poll() is not None:
+        print("⚠️ DramaFlow server ရပ်သွားပြီ — cell ကို ပြန် run ပါ")
+        break
+    if dh_server is not None and dh_server.poll() is not None:
+        print("⚠️ Dhamma server ရပ်သွားပြီ — /tmp/dhamma_server.log ကို ကြည့်ပါ")
+        dh_server = None'''
+
+
+def build():
+    base = std.build()
+    cells = base["cells"]
+    kinds = [("".join(c["source"]), c["cell_type"]) for c in cells]
+    out = []
+    for text, kind in kinds:
+        if kind == "markdown":
+            text = INTRO.rstrip("\n")
+        if text.startswith("# Cell 6:"):
+            out.append(("code", DHAMMA_HEAD + (HUB / "setup_cell.py").read_text(encoding="utf-8")))
+            out.append(("code", files_cell()))
+            text = LAUNCHER
+        out.append((kind, text))
+    res = []
+    for kind, text in out:
+        c = {"cell_type": kind, "metadata": {}, "source": std.src(text)}
+        if kind == "code":
+            c.update(execution_count=None, outputs=[])
+        res.append(c)
+    base["cells"] = res
+    return base
+
+
+def render():
+    return json.dumps(build(), ensure_ascii=False, indent=1) + "\n"
+
+
+if __name__ == "__main__":
+    if "--check" in sys.argv:
+        same = OUT.exists() and OUT.read_text(encoding="utf-8") == render()
+        print("same" if same else "DIFFERENT")
+        sys.exit(0 if same else 1)
+    OUT.write_text(render(), encoding="utf-8")
+    print("written;", len(build()["cells"]), "cells")
