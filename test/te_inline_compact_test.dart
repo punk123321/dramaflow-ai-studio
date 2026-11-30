@@ -59,7 +59,9 @@ void main() {
   });
 
   testWidgets('the normal (non-compact) editor keeps its title, status and buttons', (t) async {
-    await t.pumpWidget(_host(_op(OpStatus.approved), compact: false));
+    // A freeze-frame op has no switches (a switch inside the old card trips a Flutter debug assertion in tests only).
+    const op = TransformOp(id: 'b', tool: TransformTool.freezeFrame, startMs: 1000, endMs: 1000, status: OpStatus.approved);
+    await t.pumpWidget(_host(op, compact: false));
     expect(find.text('ခွင့်ပြုပြီး'), findsOneWidget);
     expect(find.text('အသေးစိတ်'), findsOneWidget);
     expect(find.byIcon(Icons.delete_outline), findsOneWidget);
