@@ -17,6 +17,8 @@ import '../core/te_motion_sliders.dart';
 import '../core/te_preview.dart';
 import '../core/theme.dart';
 import '../core/concat_effect_engine.dart';
+import '../core/editor_canvas.dart';
+import '../core/render_plan.dart' show FillMode, OutRatio;
 import '../core/sub_presets.dart';
 import '../core/timeline.dart';
 import '../core/transformative_plan.dart';
@@ -115,6 +117,7 @@ class _EditorPanelState extends State<EditorPanel> {
       _subs = src == null ? [] : (src.length > 40000 ? await compute(_parseEntries, src) : parseSrt(src).entries);
       _plan = TransformativePlan.decode(await _repo.getDoc(_pid, DocKind.transformativePlan));
       _basePlan = _plan;
+      _canvas = EditorCanvas.decode(await _repo.getDoc(_pid, editorCanvasKind));
     } catch (e) {
       _error = 'ဖတ်လို့မရပါ: $e';
     }
@@ -126,6 +129,12 @@ class _EditorPanelState extends State<EditorPanel> {
       await Future<void>.delayed(const Duration(milliseconds: 350));
       if (mounted) _ensurePlayer();
     }
+  }
+
+  /// The shape / background choice is saved at once; the Export page starts from it.
+  void _setCanvas(EditorCanvas c) {
+    setState(() => _canvas = c);
+    _repo.setDoc(_pid, editorCanvasKind, c.encode());
   }
 
   /// Every change to the TE plan is saved at once (no separate save button).
@@ -436,8 +445,7 @@ class _EditorPanelState extends State<EditorPanel> {
 
   String _toolGroup = 'text';
   String? _concatTab; // 'edit' | 'audio' | 'text' | 'stickers' | 'overlay' | 'effects'
-  String _canvasAspect = '9:16';
-  int _canvasBgColor = 0xFF000000;
+  EditorCanvas _canvas = const EditorCanvas();
   String _animTab = 'In'; // 'In' | 'Out' | 'Loop'
   String _animPreset = 'None';
   String _maskShape = 'None';
@@ -1693,7 +1701,7 @@ class _EditorPanelState extends State<EditorPanel> {
   }
 
   /// Tabs whose choices are shown (and kept in the project) but that the export does not draw yet.
-  static const _notInExport = {'effects', 'filters', 'transitions', 'aspect', 'background', 'animation', 'mask'};
+  static const _notInExport = {'effects', 'filters', 'transitions', 'animation', 'mask'};
 
   Widget _buildConcatDrawerBody(List<SrtEntry> remapped) {
     final body = _concatDrawerInner(remapped);
@@ -1784,45 +1792,33 @@ class _EditorPanelState extends State<EditorPanel> {
     }
 
     if (_concatTab == 'aspect') {
-      const ratios = ['9:16', '16:9', '1:1', '4:5', '3:4'];
-      return Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final r in ratios)
-            ChoiceChip(
-              label: Text(r),
-              selected: _canvasAspect == r,
-              onSelected: (_) => setState(() => _canvasAspect = r),
-            ),
-        ],
-      );
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final (label, r) in canvasAspects)
+            ChoiceChip(label: Text(label), selected: _canvas.ratio == r, onSelected: (_) => _setCanvas(_canvas.copyWith(ratio: r))),
+        ]),
+        const SizedBox(height: 10),
+        const Text(
+          'Export လုပ်တဲ့ ဗီဒီယိုက ဒီပုံသဏ္ဍာန်နဲ့ ထွက်မယ်။ Export စာမျက်နှာမှာ ထပ်ပြောင်းလို့ရတယ်။ ဒီ preview က မူရင်းပုံသဏ္ဍာန်နဲ့ပဲ ပြနေမယ်။',
+          style: TextStyle(color: Colors.white54, fontSize: 12),
+        ),
+      ]);
     }
 
     if (_concatTab == 'background') {
-      const bgSwatches = [0xFF000000, 0xFF090B10, 0xFF181C28, 0xFFFFFFFF, 0xFF1E3A8A, 0xFF7C2D12, 0xFF14532D, 0xFF581C87];
-      return Wrap(
-        spacing: 10,
-        runSpacing: 10,
-        children: [
-          for (final c in bgSwatches)
-            GestureDetector(
-              onTap: () => setState(() => _canvasBgColor = c),
-              child: Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: Color(c),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: _canvasBgColor == c ? DfColors.lime : Colors.white24,
-                    width: _canvasBgColor == c ? 2.4 : 1,
-                  ),
-                ),
-              ),
-            ),
-        ],
-      );
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final (label, f) in canvasFills)
+            ChoiceChip(label: Text(label), selected: _canvas.fill == f, onSelected: (_) => _setCanvas(_canvas.copyWith(fill: f))),
+        ]),
+        const SizedBox(height: 10),
+        Text(
+          _canvas.ratio == OutRatio.original
+              ? 'ပုံသဏ္ဍာန်ကို မူရင်းအတိုင်း ထားထားလို့ ဖြည့်စရာနေရာ မရှိပါဘူး။ Aspect ထဲမှာ 9:16 စသဖြင့် ရွေးမှ ဒီရွေးချယ်မှု အလုပ်လုပ်မယ်။'
+              : 'ရွေးထားတဲ့ ပုံသဏ္ဍာန်နဲ့ ဗီဒီယိုပုံ မကိုက်တဲ့ နေရာကို ဒီလိုဖြည့်ပြီး export လုပ်မယ်။ အရောင်အမျိုးမျိုး ရွေးတာ မရသေးပါဘူး။',
+          style: const TextStyle(color: Colors.white54, fontSize: 12),
+        ),
+      ]);
     }
 
     if (_concatTab == 'opacity') {

@@ -1011,3 +1011,12 @@ User: do each missing tab fully, one by one. First: Opacity.
 - Editor: Opacity tab = a thin slider tied to the SELECTED motion graphic (it was a local value not tied to anything); with nothing or another effect selected it says what to select. Preview draws the same opacity. "not in export yet" note removed for this tab.
 - Tests: `te_opacity_test.dart` (4).
 Scope: only motion-graphic overlays. Opacity of the video itself and of other effects (colour, blur, crop) is not built. The Colab render path (render_core.py) does not draw motion overlays at all, so it ignores this too. Native Kotlin is compiled by CI only; not run on a phone.
+
+## TE-81 (2/5): Aspect and Background reach the export (2026-11-30)
+- New `lib/core/editor_canvas.dart`: `EditorCanvas{ratio, fill}`, saved as project doc `editor_canvas`; decode never throws (damaged data = defaults).
+- Aspect tab chips: မူရင်း, 9:16, 16:9, 1:1, 4:5, 3:4. Added `OutRatio.r3x4` (the output size is computed in Dart; native only receives width and height).
+- Background tab: the three fills the renderer really has (black bars / crop to fill / blur). The colour swatches were removed: the render has no solid-colour background, so they could only pretend.
+- Export page (`RenderPanel._load`) starts from the saved choice; size, frame rate and quality are kept and every setting can still be changed there.
+- Both "not in export" notes removed. The editor preview still shows the original shape (it does not draw the target shape).
+- Tests: `editor_canvas_test.dart` (6).
+Not done: solid colour background (needs a new native compositor). Only the Export page started from the editor reads the choice; the Colab render path does not use it. Not phone-tested.

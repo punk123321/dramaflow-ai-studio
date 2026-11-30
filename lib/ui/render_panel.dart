@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:video_player/video_player.dart';
 
 import '../core/chunk_export.dart';
+import '../core/editor_canvas.dart';
 import '../core/render_plan.dart';
 import '../core/srt.dart';
 import '../core/srt_split.dart' show partFileName;
@@ -83,6 +84,8 @@ class _RenderPanelState extends State<RenderPanel> {
       final studio = await _repo.getDoc(_pid, DocKind.studioSrt);
       final src = (studio != null && studio.trim().isNotEmpty) ? studio : await _repo.getDoc(_pid, DocKind.sourceSrt);
       _subs = src == null ? [] : parseSrt(src).entries;
+      // The shape and background picked in the editor's Aspect / Background tabs are where this page starts.
+      _settings = EditorCanvas.decode(await _repo.getDoc(_pid, editorCanvasKind)).applyTo(_settings);
       _free = await RenderChannel.freeBytes();
       final uri = widget.project.sourceVideoUri;
       if (uri != null) _videoOk = await RenderChannel.uriReadable(uri);

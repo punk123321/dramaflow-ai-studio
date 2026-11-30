@@ -12,7 +12,8 @@ enum OutRatio {
   r16x9('16:9 (အလျား)', 16 / 9),
   r9x16('9:16 (Shorts / Reels / TikTok)', 9 / 16),
   r1x1('1:1 (လေးထောင့်)', 1),
-  r4x5('4:5 (Feed)', 4 / 5);
+  r4x5('4:5 (Feed)', 4 / 5),
+  r3x4('3:4', 3 / 4);
 
   const OutRatio(this.label, this.value);
   final String label;
