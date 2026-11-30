@@ -1217,7 +1217,7 @@ class _EditorPanelState extends State<EditorPanel> {
 
           // 2. PREVIEW STAGE (Pure Black Canvas)
           Expanded(
-            flex: 5,
+            flex: 4,
             child: Container(
               color: Colors.black,
               alignment: Alignment.center,
@@ -1277,7 +1277,7 @@ class _EditorPanelState extends State<EditorPanel> {
 
           // 4. TIMELINE + COVER / + ADD MEDIA AREA
           Expanded(
-            flex: 4,
+            flex: 5,
             child: Container(
               color: bg,
               padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -1408,7 +1408,7 @@ class _EditorPanelState extends State<EditorPanel> {
 
           // 6. BOTTOM ACTION BAR (Context-Sensitive Clip Bar when selected, else Scrollable Root Bar)
           Container(
-            height: 64,
+            height: 78,
             decoration: const BoxDecoration(
               color: barBg,
               border: Border(top: BorderSide(color: Colors.white10)),
@@ -1500,13 +1500,13 @@ class _EditorPanelState extends State<EditorPanel> {
       borderRadius: BorderRadius.circular(10),
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: Colors.white70, size: 22),
-            const SizedBox(height: 3),
-            Text(label, style: const TextStyle(color: Colors.white70, fontSize: 10.5, fontWeight: FontWeight.w500)),
+            Icon(icon, color: Colors.white70, size: 28),
+            const SizedBox(height: 4),
+            Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w500)),
           ],
         ),
       ),
@@ -1520,13 +1520,13 @@ class _EditorPanelState extends State<EditorPanel> {
       borderRadius: BorderRadius.circular(10),
       onTap: () => setState(() => _concatTab = _concatTab == id ? null : id),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: col, size: 22),
-            const SizedBox(height: 3),
-            Text(label, style: TextStyle(color: col, fontSize: 10.5, fontWeight: active ? FontWeight.w700 : FontWeight.w500)),
+            Icon(icon, color: col, size: 28),
+            const SizedBox(height: 4),
+            Text(label, style: TextStyle(color: col, fontSize: 12, fontWeight: active ? FontWeight.w700 : FontWeight.w500)),
           ],
         ),
       ),

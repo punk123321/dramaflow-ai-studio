@@ -59,10 +59,10 @@ class _TeTimelineState extends State<TeTimeline> {
   double _viewW = 360;
   double _winOffset = 0;
 
-  static const _ruler = 22.0;
+  static const _ruler = 26.0;
   static const _minLenMs = 200;
-  static const _handle = 24.0;
-  static const _row = 28.0;
+  static const _handle = 28.0;
+  static const _row = 40.0;
   static const _snapThresholdPx = 10.0;
 
   // State of an edge drag.
@@ -370,7 +370,7 @@ class _TeTimelineState extends State<TeTimeline> {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.clip,
-                style: TextStyle(fontSize: 11, color: textColor, fontWeight: FontWeight.w600),
+                style: TextStyle(fontSize: 12.5, color: textColor, fontWeight: FontWeight.w600),
               ),
             ),
           ),
@@ -495,7 +495,7 @@ class _TeTimelineState extends State<TeTimeline> {
                               top: 3,
                               child: Text(
                                 '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}',
-                                style: const TextStyle(fontSize: 10, color: DfColors.muted),
+                                style: const TextStyle(fontSize: 11, color: DfColors.muted),
                               ),
                             ),
                           for (var s = 0; s <= secs; s += step)
