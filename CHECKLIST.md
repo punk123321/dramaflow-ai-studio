@@ -1046,3 +1046,10 @@ Not done: transitions, audio effects, animated effects (shake/zoom pulse/glitch)
 - Editor: `_quickAdd(spanMs)` and `_withSpan` keep a transition centred and inside the video when the slider moves.
 - Tests: transitions group in `concat_export_map_test.dart`.
 Not done: Animation tab (In/Out/Loop presets) and Mask tab (shapes) are still local choices only and keep the orange "not in export" note.
+
+## TE-81 (6/6): Animation tab (In / Out / Loop) is drawn in the export (2026-11-30)
+- For text, arrows, pictures and box/circle (motion graphics). Presets: Drop, Rise, Spin, Flip, Swing, Squash. In = the first 0.5 s (or half the effect when it is shorter), Out = the last 0.5 s, Loop = the whole time (about 1 to 2 s per cycle). One animation per effect.
+- `lib/core/te_motion_anim.dart` (`animPose`) is the single set of formulas; the editor preview uses it and `RenderEngine.kt` `animFor` repeats the same numbers per frame (time-varying `StaticOverlaySettings`: position offset, scale, rotation, alpha). Render JSON keys `an` (preset) and `ap` (in / out / loop), only when an animation is set.
+- The Animation tab now writes `animTab` and `anim` to the SELECTED effect and shows its current choice; with nothing (or a whole-picture look such as tint / vignette / fade) selected it says what to select. The "not in export" note is removed for this tab.
+- Tests: `te_motion_anim_test.dart`.
+Not verified: the Kotlin copy of the formulas is only compiled by CI; it has never run on a phone, so Preview and the real render could differ in small ways (rotation direction is flipped in Kotlin on purpose). Not animated: whole-picture looks, the video itself, subtitles. Mask tab is still not in the export.

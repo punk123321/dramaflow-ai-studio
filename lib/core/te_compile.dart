@@ -1,5 +1,6 @@
 import 'concat_export_map.dart' show isPreviewOnlyOp;
 import 'te_frames.dart';
+import 'te_motion_anim.dart';
 import 'timeline.dart';
 import 'transformative_plan.dart';
 
@@ -145,6 +146,8 @@ class MotionItem {
     this.edge = true,
     this.template = 0,
     this.opacity = 1.0,
+    this.anim = '',
+    this.animPhase = 'in',
   });
 
   final MotionKind kind;
@@ -191,6 +194,11 @@ class MotionItem {
   /// How solid the effect is drawn, 0 (invisible) to 1 (normal).
   final double opacity;
 
+  /// In / Out / Loop animation ('drop', 'rise', 'spin', 'flip', 'swing', 'squash'; '' = none) and which part of the
+  /// effect's life it plays in ('in', 'out', 'loop'). Only text, arrows, pictures and shapes can be animated.
+  final String anim;
+  final String animPhase;
+
   MotionItem withTime(int s, int e) => MotionItem(
         kind: kind,
         startMs: s,
@@ -213,6 +221,8 @@ class MotionItem {
         edge: edge,
         template: template,
         opacity: opacity,
+        anim: anim,
+        animPhase: animPhase,
       );
 
   Map<String, Object?> toJson() => {
@@ -236,6 +246,8 @@ class MotionItem {
         if (kind == MotionKind.frame && template > 0) 'tpl': template,
         if (kind == MotionKind.label || kind == MotionKind.frame) 'grad': gradient,
         if (opacity < 1) 'a': double.parse(opacity.toStringAsFixed(2)),
+        if (anim.isNotEmpty) 'an': anim,
+        if (anim.isNotEmpty) 'ap': animPhase,
       };
 }
 
@@ -299,6 +311,9 @@ MotionItem? motionFromParams(Map<String, Object?> p) {
     edge: p['edge'] != false,
     template: p['tpl'] is int && frameTemplateById(p['tpl'] as int) != null ? p['tpl'] as int : 0,
     opacity: p['opacity'] is num && (p['opacity'] as num).isFinite ? (p['opacity'] as num).toDouble().clamp(0.0, 1.0).toDouble() : 1.0,
+    // Only a text, arrow, picture or shape moves; the whole-picture looks (fade, tint, vignette ...) ignore it.
+    anim: const {MotionKind.label, MotionKind.arrow, MotionKind.image, MotionKind.box, MotionKind.circle}.contains(kind) ? animKey(p['anim']) : '',
+    animPhase: animPhaseKey(p['animTab']),
   );
 }
 

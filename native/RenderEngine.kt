@@ -617,7 +617,7 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
                     val pic = loadLogo(m.optString("path", ""), w, 1f)
                     if (pic != null) {
                         val blank = Bitmap.createBitmap(pic.width, pic.height, Bitmap.Config.ARGB_8888)
-                        overlays.add(WindowedBitmapOverlay(pic, blank, startMs, endMs, settings))
+                        overlays.add(WindowedBitmapOverlay(pic, blank, startMs, endMs, settings, animFor(m, cx, cy, alpha, startMs, endMs)))
                     }
                 } else if (m.optString("k") == "box" || m.optString("k") == "circle") {
                     // Outline to point at something. size = share of the width, ar = height / width.
@@ -625,7 +625,7 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
                     val bh = (bw * m.optDouble("ar", 0.5)).toInt().coerceIn(20, outH)
                     val shape = shapeBitmap(bw, bh, color, m.optString("k") == "circle", m.optBoolean("fill", false))
                     val blank = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
-                    overlays.add(WindowedBitmapOverlay(shape, blank, startMs, endMs, settings))
+                    overlays.add(WindowedBitmapOverlay(shape, blank, startMs, endMs, settings, animFor(m, cx, cy, alpha, startMs, endMs)))
                 } else if (m.optString("k") == "frame") {
                     // Border around the whole picture; size = thickness as a share of the short side.
                     val thick = (m.getDouble("size") * base).toFloat().coerceAtLeast(2f)
@@ -659,14 +659,14 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
                     val n = px.coerceIn(24, 1200)
                     val arrow = arrowBitmap(n, color, m.optDouble("angle", 0.0).toFloat())
                     val blank = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
-                    overlays.add(WindowedBitmapOverlay(arrow, blank, startMs, endMs, settings))
+                    overlays.add(WindowedBitmapOverlay(arrow, blank, startMs, endMs, settings, animFor(m, cx, cy, alpha, startMs, endMs)))
                 } else if (m.optBoolean("grad", false) && m.optString("t", "").isNotBlank()) {
                     // Label on a colourful rounded background, drawn as a picture.
                     val lbl = gradientLabelBitmap(m.optString("t", ""), color, px, (outW * 0.9f).toInt())
                     val blank = Bitmap.createBitmap(lbl.width, lbl.height, Bitmap.Config.ARGB_8888)
-                    overlays.add(WindowedBitmapOverlay(lbl, blank, startMs, endMs, settings))
+                    overlays.add(WindowedBitmapOverlay(lbl, blank, startMs, endMs, settings, animFor(m, cx, cy, alpha, startMs, endMs)))
                 } else {
-                    overlays.add(WindowedTextOverlay(wrapText(m.optString("t", ""), px, (outW * 0.9f).toInt()), color, px, m.optBoolean("bg", true), startMs, endMs, settings))
+                    overlays.add(WindowedTextOverlay(wrapText(m.optString("t", ""), px, (outW * 0.9f).toInt()), color, px, m.optBoolean("bg", true), startMs, endMs, settings, animFor(m, cx, cy, alpha, startMs, endMs)))
                 }
             }
         }
@@ -880,6 +880,67 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
             .setBackgroundFrameAnchor(2f * x.coerceIn(0f, 1f) - 1f, 1f - 2f * y.coerceIn(0f, 1f))
             .setAlphaScale(alpha.coerceIn(0f, 1f))
             .build()
+    }
+
+    /**
+     * In / Out / Loop animation of a text, arrow, picture or shape (Animation tab). The formulas are the same as
+     * `animPose` in lib/core/te_motion_anim.dart, which the editor preview uses. Returns null when there is none.
+     * Rotation in the app is clockwise, Media3's is counter-clockwise, hence the minus sign.
+     */
+    private fun animFor(m: JSONObject, cx: Float, cy: Float, alpha: Float, startMs: Long, endMs: Long): ((Long) -> StaticOverlaySettings)? {
+        val preset = m.optString("an", "")
+        if (preset.isEmpty()) return null
+        val phase = m.optString("ap", "in")
+        val span = (endMs - startMs).toInt()
+        if (span <= 0) return null
+        return { ms ->
+            val t = (ms - startMs).toInt().coerceIn(0, span)
+            val d = Math.min(500, span / 2).coerceAtLeast(1)
+            var dx = 0f
+            var dy = 0f
+            var rot = 0f
+            var sx = 1f
+            var sy = 1f
+            var al = 1f
+            if (phase == "loop") {
+                val w = 2.0 * Math.PI * t / 1000.0
+                when (preset) {
+                    "drop" -> dy = (0.03 * Math.sin(w)).toFloat()
+                    "rise" -> dy = (-0.03 * Math.abs(Math.sin(w))).toFloat()
+                    "spin" -> rot = (360.0 * ((t % 2000) / 2000.0)).toFloat()
+                    "flip" -> sx = Math.max(0.02, Math.abs(Math.cos(Math.PI * t / 1000.0))).toFloat()
+                    "swing" -> rot = (15.0 * Math.sin(w)).toFloat()
+                    "squash" -> {
+                        val q = (0.15 * Math.sin(w)).toFloat()
+                        sx = 1f + q
+                        sy = 1f - q
+                    }
+                }
+            } else {
+                val p = if (phase == "out") ((t - (span - d)).toDouble() / d).coerceIn(0.0, 1.0) else 1.0 - (t.toDouble() / d).coerceIn(0.0, 1.0)
+                val a = (p * p).toFloat()
+                if (a > 0f) {
+                    when (preset) {
+                        "drop" -> { dy = -0.3f * a; al = 1f - a }
+                        "rise" -> { dy = 0.3f * a; al = 1f - a }
+                        "spin" -> { rot = 360f * a; sx = 1f - 0.7f * a; sy = sx; al = 1f - a }
+                        "flip" -> { sx = Math.max(0.02, Math.cos(a * Math.PI / 2)).toFloat(); al = 1f - a * 0.5f }
+                        "swing" -> { rot = 25f * a; al = 1f - a * 0.5f }
+                        "squash" -> { sx = 1f + 0.5f * a; sy = 1f - 0.5f * a; al = 1f - a }
+                    }
+                }
+            }
+            StaticOverlaySettings.Builder()
+                .setOverlayFrameAnchor(0f, 0f)
+                .setBackgroundFrameAnchor(
+                    2f * (cx + dx).coerceIn(-0.5f, 1.5f) - 1f,
+                    1f - 2f * (cy + dy).coerceIn(-0.5f, 1.5f)
+                )
+                .setScale(sx, sy)
+                .setRotationDegrees(-rot)
+                .setAlphaScale((alpha * al).coerceIn(0f, 1f))
+                .build()
+        }
     }
 
     /** A right-pointing arrow turned by [angle] degrees (90 = down). */
@@ -1281,7 +1342,8 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
         private val background: Boolean,
         private val startMs: Long,
         private val endMs: Long,
-        private val settings: StaticOverlaySettings
+        private val settings: StaticOverlaySettings,
+        private val animate: ((Long) -> StaticOverlaySettings)? = null
     ) : TextOverlay() {
         override fun getText(presentationTimeUs: Long): SpannableString {
             val ms = presentationTimeUs / 1000L
@@ -1297,7 +1359,7 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
             return s
         }
 
-        override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings = settings
+        override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings = animate?.invoke(presentationTimeUs / 1000L) ?: settings
     }
 
     /** A full-picture colour whose strength follows the fade: in (1 to 0), out (0 to 1) or dip (0 to 1 to 0). */
@@ -1330,14 +1392,15 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
         private val blank: Bitmap,
         private val startMs: Long,
         private val endMs: Long,
-        private val settings: StaticOverlaySettings
+        private val settings: StaticOverlaySettings,
+        private val animate: ((Long) -> StaticOverlaySettings)? = null
     ) : BitmapOverlay() {
         override fun getBitmap(presentationTimeUs: Long): Bitmap {
             val ms = presentationTimeUs / 1000L
             return if (ms >= startMs && ms < endMs) shown else blank
         }
 
-        override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings = settings
+        override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings = animate?.invoke(presentationTimeUs / 1000L) ?: settings
     }
 
     private class CornerTextOverlay(

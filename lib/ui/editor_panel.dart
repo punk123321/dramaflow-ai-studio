@@ -13,6 +13,7 @@ import '../core/stage.dart';
 import '../core/subtitle_ops.dart';
 import '../core/te_compile.dart';
 import '../core/te_frames.dart';
+import '../core/te_motion_anim.dart';
 import '../core/te_motion_sliders.dart';
 import '../core/te_preview.dart';
 import '../core/theme.dart';
@@ -496,8 +497,6 @@ class _EditorPanelState extends State<EditorPanel> {
   String _toolGroup = 'text';
   String? _concatTab; // 'edit' | 'audio' | 'text' | 'stickers' | 'overlay' | 'effects'
   EditorCanvas _canvas = const EditorCanvas();
-  String _animTab = 'In'; // 'In' | 'Out' | 'Loop'
-  String _animPreset = 'None';
   String _maskShape = 'None';
 
   /// Tool tabs, like a phone video editor: one group of tools at a time.
@@ -1751,7 +1750,7 @@ class _EditorPanelState extends State<EditorPanel> {
   }
 
   /// Tabs whose choices are shown (and kept in the project) but that the export does not draw yet.
-  static const _notInExport = {'animation', 'mask'};
+  static const _notInExport = {'mask'};
 
   Widget _buildConcatDrawerBody(List<SrtEntry> remapped) {
     final body = _concatDrawerInner(remapped);
@@ -1905,19 +1904,28 @@ class _EditorPanelState extends State<EditorPanel> {
     }
 
     if (_concatTab == 'animation') {
-      const anims = ['None', 'Drop', 'Rise', 'Spin', 'Flip', 'Swing', 'Squash'];
+      const animKinds = {'label', 'arrow', 'image', 'box', 'circle'};
+      final ok = sel != null && sel.tool == TransformTool.motionGraphics && animKinds.contains(sel.params['kind'] ?? 'label');
+      if (!ok) {
+        return const Text(
+          'Animation ကို စာ၊ မြှား၊ ပုံ၊ box/circle (motion graphic) တစ်ခု timeline မှာ ရွေးမှ သုံးလို့ရပါတယ်။',
+          style: TextStyle(color: Colors.white60, fontSize: 12.5),
+        );
+      }
+      final curPhase = sel.params['animTab'] is String && animPhaseNames.contains(sel.params['animTab']) ? sel.params['animTab'] as String : 'In';
+      final curAnim = sel.params['anim'] is String && animPresetNames.contains(sel.params['anim']) ? sel.params['anim'] as String : 'None';
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              for (final t in const ['In', 'Out', 'Loop'])
+              for (final t in animPhaseNames)
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: ChoiceChip(
                     label: Text(t),
-                    selected: _animTab == t,
-                    onSelected: (_) => setState(() => _animTab = t),
+                    selected: curPhase == t,
+                    onSelected: (_) => _changeOp(sel.copyWith(params: {...sel.params, 'animTab': t}), true),
                   ),
                 ),
             ],
@@ -1927,18 +1935,18 @@ class _EditorPanelState extends State<EditorPanel> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              for (final a in anims)
+              for (final a in animPresetNames)
                 ChoiceChip(
                   label: Text(a),
-                  selected: _animPreset == a,
-                  onSelected: (_) {
-                    setState(() => _animPreset = a);
-                    if (sel != null) {
-                      _changeOp(sel.copyWith(params: {...sel.params, 'animTab': _animTab, 'anim': a}), true);
-                    }
-                  },
+                  selected: curAnim == a,
+                  onSelected: (_) => _changeOp(sel.copyWith(params: {...sel.params, 'animTab': curPhase, 'anim': a}), true),
                 ),
             ],
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'In = စပေါ်ချိန်၊ Out = ပျောက်ခါနီး (၀.၅ စက္ကန့်)၊ Loop = ပေါ်နေတဲ့ကာလ အကုန် ထပ်ခါထပ်ခါ။ တစ်ခုကို တစ်မျိုးပဲ။',
+            style: TextStyle(color: Colors.white54, fontSize: 11.5),
           ),
         ],
       );
@@ -2313,11 +2321,31 @@ class _EditorPanelState extends State<EditorPanel> {
   }
 
   Widget _motionOverlay(PreviewMotion pm, double w, double h) {
-    final raw = _motionOverlayRaw(pm, w, h);
-    final o = pm.item.opacity;
+    Widget raw = _motionOverlayRaw(pm, w, h);
+    var o = pm.item.opacity;
+    final m = pm.item;
+    // In / Out / Loop animation: the same formulas as the renderer (te_motion_anim.dart).
+    final pose = m.anim.isEmpty ? const AnimPose() : animPose(m.anim, m.animPhase, _posMs - pm.startMs, pm.endMs - pm.startMs);
+    if (!pose.isRest) {
+      o *= pose.alpha;
+      raw = Positioned.fill(
+        child: Transform(
+          alignment: Alignment.topLeft,
+          transform: Matrix4.translationValues(pose.dx * w, pose.dy * h, 0),
+          child: Transform(
+            origin: Offset(m.x * w, m.y * h),
+            alignment: Alignment.topLeft,
+            transform: Matrix4.identity()
+              ..rotateZ(pose.rotDeg * math.pi / 180)
+              ..multiply(Matrix4.diagonal3Values(pose.sx, pose.sy, 1)),
+            child: Stack(children: [raw]),
+          ),
+        ),
+      );
+    }
     if (o >= 1) return raw;
     // The effect widgets are positioned inside the picture: a full-size stack keeps that and lets one Opacity cover them.
-    return Positioned.fill(child: IgnorePointer(child: Opacity(opacity: o, child: Stack(children: [raw]))));
+    return Positioned.fill(child: IgnorePointer(child: Opacity(opacity: o.clamp(0.0, 1.0), child: Stack(children: [raw]))));
   }
 
   Widget _motionOverlayRaw(PreviewMotion pm, double w, double h) {
