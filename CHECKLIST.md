@@ -1003,3 +1003,11 @@ Review of the v10 Concat layout found controls that look real but do nothing in 
 - The warning triangle next to Add media had no tap: it now lists the checks.
 - Aspect, Background (kept only in screen state), Opacity, Animation, Mask (stored as parameters nobody reads), and Effects / Filters / Transitions (`concatId`, preview only) now show an orange line "can be chosen but not in the exported video yet". The tabs stay as the user wanted the layout.
 Still open: render support for those tabs (the real work), Opacity slider not tied to the selected effect, stickers / overlay tabs not reviewed. Not phone-tested.
+
+## TE-81 (1/5): Opacity is drawn in the export (2026-11-30)
+User: do each missing tab fully, one by one. First: Opacity.
+- `MotionItem.opacity` (param `opacity` 0..1 on a motion-graphic op; odd values mean 1, out of range is clamped). Render JSON key `"a"` only when below 1.
+- Native `RenderEngine.kt`: `centerSettings(x, y, alpha)` sets `setAlphaScale`; every motion overlay (text, gradient label, arrow, picture, box, circle, frame, spot, vignette, tint, bars, shade) uses it. A fade keeps its own alpha.
+- Editor: Opacity tab = a thin slider tied to the SELECTED motion graphic (it was a local value not tied to anything); with nothing or another effect selected it says what to select. Preview draws the same opacity. "not in export yet" note removed for this tab.
+- Tests: `te_opacity_test.dart` (4).
+Scope: only motion-graphic overlays. Opacity of the video itself and of other effects (colour, blur, crop) is not built. The Colab render path (render_core.py) does not draw motion overlays at all, so it ignores this too. Native Kotlin is compiled by CI only; not run on a phone.

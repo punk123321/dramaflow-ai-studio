@@ -143,6 +143,7 @@ class MotionItem {
     this.strength = 25,
     this.edge = true,
     this.template = 0,
+    this.opacity = 1.0,
   });
 
   final MotionKind kind;
@@ -186,6 +187,9 @@ class MotionItem {
   /// Frame: a ready-made frame (see te_frames.dart), 0 = the plain line / rainbow border.
   final int template;
 
+  /// How solid the effect is drawn, 0 (invisible) to 1 (normal).
+  final double opacity;
+
   MotionItem withTime(int s, int e) => MotionItem(
         kind: kind,
         startMs: s,
@@ -207,6 +211,7 @@ class MotionItem {
         strength: strength,
         edge: edge,
         template: template,
+        opacity: opacity,
       );
 
   Map<String, Object?> toJson() => {
@@ -229,6 +234,7 @@ class MotionItem {
         if (kind == MotionKind.blurBox) 'str': strength,
         if (kind == MotionKind.frame && template > 0) 'tpl': template,
         if (kind == MotionKind.label || kind == MotionKind.frame) 'grad': gradient,
+        if (opacity < 1) 'a': double.parse(opacity.toStringAsFixed(2)),
       };
 }
 
@@ -291,6 +297,7 @@ MotionItem? motionFromParams(Map<String, Object?> p) {
     strength: st is num ? st.toDouble() : 25,
     edge: p['edge'] != false,
     template: p['tpl'] is int && frameTemplateById(p['tpl'] as int) != null ? p['tpl'] as int : 0,
+    opacity: p['opacity'] is num && (p['opacity'] as num).isFinite ? (p['opacity'] as num).toDouble().clamp(0.0, 1.0).toDouble() : 1.0,
   );
 }
 

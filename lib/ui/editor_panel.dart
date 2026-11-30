@@ -438,7 +438,6 @@ class _EditorPanelState extends State<EditorPanel> {
   String? _concatTab; // 'edit' | 'audio' | 'text' | 'stickers' | 'overlay' | 'effects'
   String _canvasAspect = '9:16';
   int _canvasBgColor = 0xFF000000;
-  double _clipOpacity = 1.0;
   String _animTab = 'In'; // 'In' | 'Out' | 'Loop'
   String _animPreset = 'None';
   String _maskShape = 'None';
@@ -1694,7 +1693,7 @@ class _EditorPanelState extends State<EditorPanel> {
   }
 
   /// Tabs whose choices are shown (and kept in the project) but that the export does not draw yet.
-  static const _notInExport = {'effects', 'filters', 'transitions', 'aspect', 'background', 'opacity', 'animation', 'mask'};
+  static const _notInExport = {'effects', 'filters', 'transitions', 'aspect', 'background', 'animation', 'mask'};
 
   Widget _buildConcatDrawerBody(List<SrtEntry> remapped) {
     final body = _concatDrawerInner(remapped);
@@ -1827,28 +1826,20 @@ class _EditorPanelState extends State<EditorPanel> {
     }
 
     if (_concatTab == 'opacity') {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              const Text('Opacity', style: TextStyle(color: Colors.white70, fontSize: 13)),
-              const Spacer(),
-              Text('${(_clipOpacity * 100).round()}%', style: const TextStyle(color: DfColors.lime, fontWeight: FontWeight.w700)),
-            ],
-          ),
-          Slider(
-            value: _clipOpacity,
-            min: 0.0,
-            max: 1.0,
-            onChanged: (v) => setState(() => _clipOpacity = v),
-            onChangeEnd: (v) {
-              if (sel != null) {
-                _changeOp(sel.copyWith(params: {...sel.params, 'opacity': double.parse(v.toStringAsFixed(2))}), true);
-              }
-            },
-          ),
-        ],
+      if (sel == null || sel.tool != TransformTool.motionGraphics) {
+        return const Text(
+          'Opacity ကို စာ၊ ပုံ၊ ပုံသဏ္ဌာန် (motion graphic) တစ်ခု timeline မှာ ရွေးမှ သုံးလို့ရပါတယ်။',
+          style: TextStyle(color: Colors.white70, fontSize: 12.5),
+        );
+      }
+      final cur = sel.params['opacity'] is num ? (sel.params['opacity'] as num).toDouble().clamp(0.0, 1.0).toDouble() : 1.0;
+      return TeMiniSlider(
+        key: ValueKey('${sel.id}/opacity'),
+        label: 'Opacity',
+        value: cur,
+        min: 0,
+        max: 1,
+        onChanged: (v, save) => _changeOp(sel.copyWith(params: {...sel.params, 'opacity': double.parse(v.toStringAsFixed(2))}), save),
       );
     }
 
@@ -2259,6 +2250,14 @@ class _EditorPanelState extends State<EditorPanel> {
   }
 
   Widget _motionOverlay(PreviewMotion pm, double w, double h) {
+    final raw = _motionOverlayRaw(pm, w, h);
+    final o = pm.item.opacity;
+    if (o >= 1) return raw;
+    // The effect widgets are positioned inside the picture: a full-size stack keeps that and lets one Opacity cover them.
+    return Positioned.fill(child: IgnorePointer(child: Opacity(opacity: o, child: Stack(children: [raw]))));
+  }
+
+  Widget _motionOverlayRaw(PreviewMotion pm, double w, double h) {
     final m = pm.item;
     final Widget child;
     switch (m.kind) {

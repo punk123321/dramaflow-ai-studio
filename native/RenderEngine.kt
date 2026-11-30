@@ -607,7 +607,9 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
                 val cy = m.getDouble("y").toFloat()
                 val color = m.getLong("color").toInt()
                 val px = (m.getDouble("size") * base).toInt().coerceAtLeast(14)
-                val settings = centerSettings(cx, cy)
+                // "a" = opacity of the effect (1 = normal), see MotionItem.opacity in te_compile.dart.
+                val alpha = m.optDouble("a", 1.0).toFloat().coerceIn(0f, 1f)
+                val settings = centerSettings(cx, cy, alpha)
                 if (m.optString("k") == "image") {
                     // Picture-in-picture (a picture, not a second video): size is a share of the width.
                     val w = (m.getDouble("size") * outW).toInt()
@@ -629,13 +631,13 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
                     val tplPrims = m.optJSONArray("prims")
                     val frame = if (tplPrims != null && tplPrims.length() > 0) templateFrameBitmap(outW, outH, tplPrims)
                     else frameBitmap(outW, outH, thick, color, m.optBoolean("grad", false))
-                    overlays.add(WindowedBitmapOverlay(frame, fullBlank, startMs, endMs, centerSettings(0.5f, 0.5f)))
+                    overlays.add(WindowedBitmapOverlay(frame, fullBlank, startMs, endMs, centerSettings(0.5f, 0.5f, alpha)))
                 } else if (m.optString("k") == "spot") {
                     // Everything dimmed except one window.
                     val hw = (m.getDouble("size") * outW).toFloat().coerceIn(40f, outW.toFloat())
                     val hh = (hw * m.optDouble("ar", 0.6).toFloat()).coerceIn(20f, outH.toFloat())
                     val spot = spotBitmap(outW, outH, cx * outW, cy * outH, hw, hh, m.optBoolean("round", true))
-                    overlays.add(WindowedBitmapOverlay(spot, fullBlank, startMs, endMs, centerSettings(0.5f, 0.5f)))
+                    overlays.add(WindowedBitmapOverlay(spot, fullBlank, startMs, endMs, centerSettings(0.5f, 0.5f, alpha)))
                 } else if (m.optString("k") in listOf("fade", "vignette", "tint", "bars", "shade")) {
                     // Whole-picture looks. size = strength (see te_compile.dart).
                     val kind = m.optString("k")
@@ -650,7 +652,7 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
                     if (kind == "fade") {
                         overlays.add(FadeOverlay(whole, fullBlank, startMs, endMs, m.optString("dir", "dip")))
                     } else {
-                        overlays.add(WindowedBitmapOverlay(whole, fullBlank, startMs, endMs, centerSettings(0.5f, 0.5f)))
+                        overlays.add(WindowedBitmapOverlay(whole, fullBlank, startMs, endMs, centerSettings(0.5f, 0.5f, alpha)))
                     }
                 } else if (m.optString("k") == "arrow") {
                     val n = px.coerceIn(24, 1200)
@@ -862,10 +864,11 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
     }
 
     /** Centre of the overlay at (x, y), 0..1 from the top-left of the picture. */
-    private fun centerSettings(x: Float, y: Float): StaticOverlaySettings {
+    private fun centerSettings(x: Float, y: Float, alpha: Float = 1f): StaticOverlaySettings {
         return StaticOverlaySettings.Builder()
             .setOverlayFrameAnchor(0f, 0f)
             .setBackgroundFrameAnchor(2f * x.coerceIn(0f, 1f) - 1f, 1f - 2f * y.coerceIn(0f, 1f))
+            .setAlphaScale(alpha.coerceIn(0f, 1f))
             .build()
     }
 
