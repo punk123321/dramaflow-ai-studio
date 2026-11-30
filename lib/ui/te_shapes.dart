@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../core/te_mask.dart';
+
 /// Preview drawings for the shape effects (box, circle, spot, frame) and the
 /// colourful label background. They mimic what the render draws; the render
 /// is the real thing.
@@ -92,7 +94,7 @@ class FramePainter extends CustomPainter {
 
 /// Everything dimmed except one window (centre [cx], [cy], size [hw] x [hh]).
 class SpotPainter extends CustomPainter {
-  const SpotPainter({required this.cx, required this.cy, required this.hw, required this.hh, required this.oval});
+  const SpotPainter({required this.cx, required this.cy, required this.hw, required this.hh, required this.oval, this.shape = '', this.dim = 0.59});
 
   final double cx;
   final double cy;
@@ -100,22 +102,49 @@ class SpotPainter extends CustomPainter {
   final double hh;
   final bool oval;
 
+  /// '' (oval or rounded box), 'band', 'line', 'heart' or 'star' (see te_mask.dart).
+  final String shape;
+
+  /// How dark the outside is, 0.1 to 1 (a mask is 1).
+  final double dim;
+
   @override
   void paint(Canvas canvas, Size size) {
     canvas.saveLayer(Offset.zero & size, Paint());
-    canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0x96000000));
-    final r = Rect.fromCenter(center: Offset(cx, cy), width: hw, height: hh);
+    canvas.drawRect(Offset.zero & size, Paint()..color = Colors.black.withValues(alpha: dim.clamp(0.0, 1.0).toDouble()));
     final clear = Paint()..blendMode = BlendMode.clear;
-    if (oval) {
-      canvas.drawOval(r, clear);
+    if (shape == 'heart' || shape == 'star') {
+      final path = Path();
+      var first = true;
+      for (final (x, y) in maskOutline(shape)) {
+        final px = cx + x * hw / 2;
+        final py = cy + y * hh / 2;
+        if (first) {
+          path.moveTo(px, py);
+          first = false;
+        } else {
+          path.lineTo(px, py);
+        }
+      }
+      path.close();
+      canvas.drawPath(path, clear);
+    } else if (shape == 'band' || shape == 'line') {
+      final w = maskWindow(shape, cx, cy, hw, hh, size.width, size.height);
+      canvas.drawRect(Rect.fromLTRB(w.l, w.t, w.r, w.b), clear);
     } else {
-      canvas.drawRRect(RRect.fromRectAndRadius(r, Radius.circular(hw * 0.08)), clear);
+      final r = Rect.fromCenter(center: Offset(cx, cy), width: hw, height: hh);
+      if (oval) {
+        canvas.drawOval(r, clear);
+      } else {
+        canvas.drawRRect(RRect.fromRectAndRadius(r, Radius.circular(hw * 0.08)), clear);
+      }
     }
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(SpotPainter old) => old.cx != cx || old.cy != cy || old.hw != hw || old.hh != hh || old.oval != oval;
+  bool shouldRepaint(SpotPainter old) =>
+      old.cx != cx || old.cy != cy || old.hw != hw || old.hh != hh || old.oval != oval || old.shape != shape || old.dim != dim;
 }
 
 /// Dark edges, clear in the middle. [strength] 0..1.

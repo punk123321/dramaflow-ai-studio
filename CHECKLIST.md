@@ -1053,3 +1053,11 @@ Not done: Animation tab (In/Out/Loop presets) and Mask tab (shapes) are still lo
 - The Animation tab now writes `animTab` and `anim` to the SELECTED effect and shows its current choice; with nothing (or a whole-picture look such as tint / vignette / fade) selected it says what to select. The "not in export" note is removed for this tab.
 - Tests: `te_motion_anim_test.dart`.
 Not verified: the Kotlin copy of the formulas is only compiled by CI; it has never run on a phone, so Preview and the real render could differ in small ways (rotation direction is flipped in Kotlin on purpose). Not animated: whole-picture looks, the video itself, subtitles. Mask tab is still not in the export.
+
+## TE-81 (7/7): Mask tab drawn in the export; review of the other tabs (2026-12-01)
+- Review: Text, Stickers, Overlay, Audio, Captions, Edit and Adjust tabs only start real operations (motion graphics, PiP picture, logo, sound effect, subtitle settings, cut / speed / flip / freeze, colour / blur / vignette / tint), so they were already in the export; nothing to change. The wrapper that added the orange "not in export" note is removed because no tab needs it any more.
+- Mask = a Spot effect made fully dark outside (`dim` 1) with a window shape. Circle (oval), Box (rounded box), Band (full-width strip), Line (everything below a line), Heart, Star. `None` removes the mask the selected clip has.
+- `lib/core/te_mask.dart`: names, parameters per mask, and the heart / star outlines; `RenderEngine.kt` `spotBitmap` samples the same outlines, so the preview and the export show the same shape. Render JSON: `sh` (shape) and `dm` (darkness), only when not the plain spot values (a plain spot is unchanged: 0.59 dark, oval or rounded box).
+- Position and width use the same small sliders as a spot; the middle handle drags it in the preview.
+- Tests: `te_mask_test.dart`.
+Limits: a mask covers a stretch of the timeline as a black-outside window; it is not a feathered edge, and it does not follow the picture (no tracking). Only one shape per effect. The Kotlin copy of the outlines is compiled by CI only, never run on a phone. Colab render path ignores it.

@@ -637,7 +637,7 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
                     // Everything dimmed except one window.
                     val hw = (m.getDouble("size") * outW).toFloat().coerceIn(40f, outW.toFloat())
                     val hh = (hw * m.optDouble("ar", 0.6).toFloat()).coerceIn(20f, outH.toFloat())
-                    val spot = spotBitmap(outW, outH, cx * outW, cy * outH, hw, hh, m.optBoolean("round", true))
+                    val spot = spotBitmap(outW, outH, cx * outW, cy * outH, hw, hh, m.optBoolean("round", true), m.optString("sh", ""), m.optDouble("dm", 150.0 / 255.0).toFloat())
                     overlays.add(WindowedBitmapOverlay(spot, fullBlank, startMs, endMs, centerSettings(0.5f, 0.5f, alpha)))
                 } else if (m.optString("k") in listOf("fade", "vignette", "tint", "bars", "shade")) {
                     // Whole-picture looks. size = strength (see te_compile.dart).
@@ -1078,14 +1078,49 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
     }
 
     /** The whole picture dimmed except one window (centre cx, cy). */
-    private fun spotBitmap(w: Int, h: Int, cx: Float, cy: Float, hw: Float, hh: Float, oval: Boolean): Bitmap {
+    /**
+     * Everything dimmed ([dim] 1 = fully black, a mask) except one window. [shape] is "" (oval or rounded box),
+     * "band" (full width), "line" (everything below the centre), "heart" or "star". The heart and star outlines are the
+     * same ones as `maskOutline` in lib/core/te_mask.dart (the preview uses it), points in -1..1 scaled by half the window.
+     */
+    private fun spotBitmap(w: Int, h: Int, cx: Float, cy: Float, hw: Float, hh: Float, oval: Boolean, shape: String = "", dim: Float = 150f / 255f): Bitmap {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        c.drawColor(Color.argb(150, 0, 0, 0))
+        c.drawColor(Color.argb((dim.coerceIn(0f, 1f) * 255f).toInt(), 0, 0, 0))
         val clear = Paint(Paint.ANTI_ALIAS_FLAG)
         clear.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
-        val r = android.graphics.RectF(cx - hw / 2f, cy - hh / 2f, cx + hw / 2f, cy + hh / 2f)
-        if (oval) c.drawOval(r, clear) else c.drawRoundRect(r, hw * 0.08f, hw * 0.08f, clear)
+        when (shape) {
+            "band" -> c.drawRect(0f, cy - hh / 2f, w.toFloat(), cy + hh / 2f, clear)
+            "line" -> c.drawRect(0f, cy, w.toFloat(), h.toFloat(), clear)
+            "star", "heart" -> {
+                val path = android.graphics.Path()
+                if (shape == "star") {
+                    for (i in 0 until 10) {
+                        val r = if (i % 2 == 0) 1.0 else 0.4
+                        val a = -Math.PI / 2 + i * Math.PI / 5
+                        val px = cx + (r * Math.cos(a)).toFloat() * hw / 2f
+                        val py = cy + (r * Math.sin(a)).toFloat() * hh / 2f
+                        if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                    }
+                } else {
+                    val n = 72
+                    for (i in 0 until n) {
+                        val t = 2.0 * Math.PI * i / n
+                        val x = 16.0 * Math.pow(Math.sin(t), 3.0)
+                        val y = 13.0 * Math.cos(t) - 5.0 * Math.cos(2 * t) - 2.0 * Math.cos(3 * t) - Math.cos(4 * t)
+                        val px = cx + (x / 17.0).toFloat() * hw / 2f
+                        val py = cy + (-y / 17.0).toFloat() * hh / 2f
+                        if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                    }
+                }
+                path.close()
+                c.drawPath(path, clear)
+            }
+            else -> {
+                val r = android.graphics.RectF(cx - hw / 2f, cy - hh / 2f, cx + hw / 2f, cy + hh / 2f)
+                if (oval) c.drawOval(r, clear) else c.drawRoundRect(r, hw * 0.08f, hw * 0.08f, clear)
+            }
+        }
         return bmp
     }
 

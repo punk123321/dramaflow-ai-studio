@@ -13,6 +13,7 @@ import '../core/stage.dart';
 import '../core/subtitle_ops.dart';
 import '../core/te_compile.dart';
 import '../core/te_frames.dart';
+import '../core/te_mask.dart';
 import '../core/te_motion_anim.dart';
 import '../core/te_motion_sliders.dart';
 import '../core/te_preview.dart';
@@ -1749,9 +1750,6 @@ class _EditorPanelState extends State<EditorPanel> {
     );
   }
 
-  /// Tabs whose choices are shown (and kept in the project) but that the export does not draw yet.
-  static const _notInExport = {'mask'};
-
   Widget _buildConcatDrawerBody(List<SrtEntry> remapped) {
     final body = _concatDrawerInner(remapped);
     if (_concatTab == 'effects' || _concatTab == 'filters' || _concatTab == 'transitions') {
@@ -1774,16 +1772,7 @@ class _EditorPanelState extends State<EditorPanel> {
         body,
       ]);
     }
-    if (!_notInExport.contains(_concatTab)) return body;
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(color: DfColors.warn.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(8)),
-        child: const Text('ဒါကို ရွေးလို့ရပေမဲ့ export လုပ်တဲ့ ဗီဒီယိုထဲ မပါသေးပါဘူး (အလုပ်ဆက်နေဆဲ)။', style: TextStyle(color: DfColors.warn, fontSize: 11.5)),
-      ),
-      body,
-    ]);
+    return body;
   }
 
   Widget _concatDrawerInner(List<SrtEntry> remapped) {
@@ -1953,22 +1942,37 @@ class _EditorPanelState extends State<EditorPanel> {
     }
 
     if (_concatTab == 'mask') {
-      const masks = ['None', 'Line', 'Band', 'Circle', 'Box', 'Heart', 'Star'];
-      return Wrap(
-        spacing: 8,
-        runSpacing: 8,
+      final isMask = sel != null && sel.tool == TransformTool.motionGraphics && sel.params['kind'] == 'spot' && sel.params['mask'] is String;
+      final cur = isMask ? sel.params['mask'] as String : 'None';
+      void pick(String name) {
+        final mp = maskParams(name);
+        if (mp == null) {
+          // None: takes away the mask the selected clip has (a plain spot that is not a mask stays).
+          if (isMask) _setPlan(_plan.removeOp(sel.id));
+          return;
+        }
+        if (sel != null && sel.tool == TransformTool.motionGraphics && sel.params['kind'] == 'spot') {
+          _changeOp(sel.copyWith(params: {...sel.params, ...mp}), true);
+        } else {
+          _quickAdd(mg, kind: 'spot', extra: {...mp, 'ar': name == 'Circle' ? 1.0 : 0.6, 'size': 0.6});
+        }
+      }
+
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final m in masks)
-            ChoiceChip(
-              label: Text(m),
-              selected: _maskShape == m,
-              onSelected: (_) {
-                setState(() => _maskShape = m);
-                if (sel != null) {
-                  _changeOp(sel.copyWith(params: {...sel.params, 'mask': m}), true);
-                }
-              },
-            ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final m in maskNames) ChoiceChip(label: Text(m), selected: cur == m, onSelected: (_) => pick(m)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'ပုံက ရွေးထားတဲ့ shape ထဲမှာပဲ ပေါ်ပြီး ပြင်ပ အနက်ရောင်။ အလယ်ခလုတ်နဲ့ ရွှေ့၊ အပေါ်က slider နဲ့ အကျယ်ညှိ။ Line = မျဉ်းအောက်ပိုင်းပဲ ပေါ်၊ Band = အလျားလိုက် တန်း။ Mask တစ်ခုကို timeline က အပိုင်းတစ်ခုပေါ်မှာ ချထားတာပါ။',
+            style: TextStyle(color: Colors.white54, fontSize: 11.5),
+          ),
         ],
       );
     }
@@ -2453,7 +2457,7 @@ class _EditorPanelState extends State<EditorPanel> {
         final sh = sw * m.aspect;
         return Positioned.fill(
           child: Stack(clipBehavior: Clip.none, children: [
-            IgnorePointer(child: CustomPaint(size: Size.infinite, painter: SpotPainter(cx: m.x * w, cy: m.y * h, hw: sw, hh: sh, oval: m.round))),
+            IgnorePointer(child: CustomPaint(size: Size.infinite, painter: SpotPainter(cx: m.x * w, cy: m.y * h, hw: sw, hh: sh, oval: m.round, shape: m.shape, dim: m.dim))),
             Positioned(
               left: m.x * w - 14,
               top: m.y * h - 14,

@@ -1,5 +1,6 @@
 import 'concat_export_map.dart' show isPreviewOnlyOp;
 import 'te_frames.dart';
+import 'te_mask.dart';
 import 'te_motion_anim.dart';
 import 'timeline.dart';
 import 'transformative_plan.dart';
@@ -148,6 +149,8 @@ class MotionItem {
     this.opacity = 1.0,
     this.anim = '',
     this.animPhase = 'in',
+    this.shape = '',
+    this.dim = spotDimDefault,
   });
 
   final MotionKind kind;
@@ -199,6 +202,12 @@ class MotionItem {
   final String anim;
   final String animPhase;
 
+  /// Spot: a window shape besides the oval / rounded box ('band', 'line', 'heart', 'star'; '' = none).
+  final String shape;
+
+  /// Spot: how dark the outside is, 0.1 to 1 (a mask is 1).
+  final double dim;
+
   MotionItem withTime(int s, int e) => MotionItem(
         kind: kind,
         startMs: s,
@@ -223,6 +232,8 @@ class MotionItem {
         opacity: opacity,
         anim: anim,
         animPhase: animPhase,
+        shape: shape,
+        dim: dim,
       );
 
   Map<String, Object?> toJson() => {
@@ -242,6 +253,8 @@ class MotionItem {
         if (kind == MotionKind.fade) 'dir': dir,
         if (kind == MotionKind.shade) 'top': top,
         if (kind == MotionKind.spot) 'round': round,
+        if (kind == MotionKind.spot && shape.isNotEmpty) 'sh': shape,
+        if (kind == MotionKind.spot && dim != spotDimDefault) 'dm': double.parse(dim.toStringAsFixed(2)),
         if (kind == MotionKind.blurBox) 'str': strength,
         if (kind == MotionKind.frame && template > 0) 'tpl': template,
         if (kind == MotionKind.label || kind == MotionKind.frame) 'grad': gradient,
@@ -252,6 +265,9 @@ class MotionItem {
 }
 
 const maxLabelChars = 120;
+
+/// How dark the outside of a plain spot is (150 of 255, as the renderer draws it).
+const double spotDimDefault = 0.59;
 
 /// Null when the parameters are not usable. Time is filled in later.
 MotionItem? motionFromParams(Map<String, Object?> p) {
@@ -314,6 +330,8 @@ MotionItem? motionFromParams(Map<String, Object?> p) {
     // Only a text, arrow, picture or shape moves; the whole-picture looks (fade, tint, vignette ...) ignore it.
     anim: const {MotionKind.label, MotionKind.arrow, MotionKind.image, MotionKind.box, MotionKind.circle}.contains(kind) ? animKey(p['anim']) : '',
     animPhase: animPhaseKey(p['animTab']),
+    shape: kind == MotionKind.spot && spotShapes.contains(p['shape']) ? p['shape'] as String : '',
+    dim: kind == MotionKind.spot && p['dim'] is num && (p['dim'] as num).isFinite ? (p['dim'] as num).toDouble().clamp(0.1, 1.0).toDouble() : spotDimDefault,
   );
 }
 
