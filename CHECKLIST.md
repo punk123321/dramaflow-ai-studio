@@ -1020,3 +1020,10 @@ Scope: only motion-graphic overlays. Opacity of the video itself and of other ef
 - Both "not in export" notes removed. The editor preview still shows the original shape (it does not draw the target shape).
 - Tests: `editor_canvas_test.dart` (6).
 Not done: solid colour background (needs a new native compositor). Only the Export page started from the editor reads the choice; the Colab render path does not use it. Not phone-tested.
+
+## TE-81 (3/5): the Concat drawer shows only controls (2026-11-30)
+User (with a Mirror/Flip screenshot): clear the text boxes in the middle, keep only the working controls.
+- `TeInlineEditor(compact: true)` is used inside the Concat drawer: no title/status line, no explanation text, no Reject/Details/Delete row (Delete is in the bottom bar, close is the drawer's own X). Kept: start/end buttons, sliders, switches, chips, swatches, and one "ခွင့်ပြု" button only while an effect is still waiting for approval.
+- Kept on purpose: the one-line reminder under the Blur box (use only on your own video, not to cover someone else's watermark).
+- Workflow Stage 4 list layout is unchanged (it still uses the full card).
+- Tests: `te_inline_compact_test.dart` (3 widget tests). Not phone-tested.

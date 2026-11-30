@@ -18,7 +18,7 @@ import '../core/te_preview.dart';
 import '../core/theme.dart';
 import '../core/concat_effect_engine.dart';
 import '../core/editor_canvas.dart';
-import '../core/render_plan.dart' show FillMode, OutRatio;
+import '../core/render_plan.dart' show OutRatio;
 import '../core/sub_presets.dart';
 import '../core/timeline.dart';
 import '../core/transformative_plan.dart';
@@ -2040,6 +2040,7 @@ class _EditorPanelState extends State<EditorPanel> {
           ),
           if (_motionMore)
             TeInlineEditor(
+              compact: true,
               key: ValueKey(sel.id),
               op: sel,
               posMs: _posMs,
@@ -2054,6 +2055,7 @@ class _EditorPanelState extends State<EditorPanel> {
     }
     if (sel != null) {
       return TeInlineEditor(
+        compact: true,
         key: ValueKey(sel.id),
         op: sel,
         posMs: _posMs,
