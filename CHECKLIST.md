@@ -982,3 +982,11 @@ Not changed: Stage 4 still uses the old list layout (unifying it into the Concat
 From the user's phone screenshots of the Editor: two titles and two Export buttons (the old `AppBar` "Editor · name / Export Video" AND the Concat bar "X name 1080P Export"), the bottom toolbar cut off under the system bar, and the Effects tab showing "Classic Chrome" (a Filters pick).
 Cause 1+2: I took the editor files from the v10 zip but not its `transformative_editor_screen.dart` (it was in the zip; I left it out because I judged only the restyle files as unrelated). v10's version has no `AppBar`, no side padding, a `SafeArea`, and passes `onExport`. It is now taken. Cause 3: the effects bar kept one "active name" for all tabs; the label now shows a pick only on the tab it belongs to.
 Not phone-tested again. Stage 4 (list layout) is unchanged.
+
+## TE-80: Editor — no box on the picture; motion graphics and subtitles by small sliders (2026-11-30)
+User: no more big "stage boxes" in the editor; do effects calmly in the timeline; subtitles and motion graphics with small sliders. Branch `claude/te-77-concat-style-editor` (kept on one branch as asked).
+- Concat-layout preview: the on-picture box with handles and the rotate knob (`TePreviewOverlay`) is not shown any more. (The old list layout / Stage 4 still has it: not asked for yet.)
+- Selecting a motion graphic in the timeline now opens a thin slider strip (`te_mini_slider.dart`): left-right, up-down, size, turn (arrows only), blur strength (blur box only); "စာ၊ အရောင်၊ တခြား ..." opens the full editor (text, colour, approve, delete). The time stays the block in the timeline (drag its edges).
+- Text / Captions tabs: subtitle size slider (0.03–0.09, the same range as Stage 4) and bottom / top.
+- `lib/core/te_motion_sliders.dart`: which sliders each kind gets and their ranges = the limits `motionFromParams` accepts. Side finding: the old on-picture box could write `size` 0.02, below the export's minimum 0.03, so the export silently dropped that effect; the sliders cannot do that. Test `te_motion_sliders_test.dart` checks every slider's min / middle / max against `motionFromParams`.
+Not done: effects (Beat Pulse, filters, transitions...) still preview-only in the export; Stage 4 list layout unchanged; position of subtitles is only top / bottom (the model has no free position). Not phone-tested.

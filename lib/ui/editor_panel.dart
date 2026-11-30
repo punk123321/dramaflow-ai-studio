@@ -13,6 +13,7 @@ import '../core/stage.dart';
 import '../core/subtitle_ops.dart';
 import '../core/te_compile.dart';
 import '../core/te_frames.dart';
+import '../core/te_motion_sliders.dart';
 import '../core/te_preview.dart';
 import '../core/theme.dart';
 import '../core/concat_effect_engine.dart';
@@ -31,6 +32,7 @@ import 'te_dialogs.dart';
 import 'te_fullscreen.dart';
 import 'te_inline_editor.dart';
 import 'te_ops_section.dart';
+import 'te_mini_slider.dart';
 import 'te_preview_overlay.dart';
 import 'te_concat_effects.dart';
 import 'te_shapes.dart';
@@ -280,6 +282,8 @@ class _EditorPanelState extends State<EditorPanel> {
     setState(() => _selId = op.id);
     await _setPlan(_plan.copyWith(ops: [..._plan.ops, op]));
   }
+
+  bool _motionMore = false; // the full editor under the small sliders of a motion graphic
 
   TransformOp? get _selected {
     final id = _selId;
@@ -1546,7 +1550,6 @@ class _EditorPanelState extends State<EditorPanel> {
     final cutting = opsAt(ops, _posMs).any((o) => o.tool == TransformTool.smartCut);
     final sel = _selected;
     final cropEdit = (sel != null && sel.tool == TransformTool.cropReframe && opsAt([sel], _posMs).isNotEmpty) ? sel : null;
-    final motionEdit = (sel != null && sel.tool == TransformTool.motionGraphics && opsAt([sel], _posMs).isNotEmpty) ? sel : null;
     final sub = _currentSubtitle;
 
     Widget video = VideoPlayer(c);
@@ -1638,34 +1641,6 @@ class _EditorPanelState extends State<EditorPanel> {
               ),
             if (cutting) const ColoredBox(color: Color(0x99000000)),
             for (final m in motions) _motionOverlay(m, w, h),
-            if (motionEdit != null)
-              Positioned.fill(
-                child: TePreviewOverlay(
-                  transform: OverlayTransform(
-                    x: (motionEdit.params['x'] is num ? (motionEdit.params['x'] as num).toDouble() : 0.5).clamp(0.05, 0.95),
-                    y: (motionEdit.params['y'] is num ? (motionEdit.params['y'] as num).toDouble() : 0.5).clamp(0.05, 0.95),
-                    scale: ((motionEdit.params['size'] is num ? (motionEdit.params['size'] as num).toDouble() : 0.08) / 0.08).clamp(0.25, 4.0),
-                    rotationDeg: motionEdit.params['angle'] is num ? (motionEdit.params['angle'] as num).toDouble() : 0.0,
-                  ),
-                  label: motionEdit.params['text'] is String && (motionEdit.params['text'] as String).isNotEmpty
-                      ? motionEdit.params['text'] as String
-                      : (motionEdit.params['kind'] is String ? motionEdit.params['kind'] as String : 'Overlay'),
-                  onChanged: (next, save) {
-                    double r3(double v) => double.parse(v.toStringAsFixed(3));
-                    final newSize = r3((0.08 * next.scale).clamp(0.02, 0.45));
-                    _changeOp(
-                      motionEdit.copyWith(params: {
-                        ...motionEdit.params,
-                        'x': r3(next.x),
-                        'y': r3(next.y),
-                        'size': newSize,
-                        'angle': r3(next.rotationDeg),
-                      }),
-                      save,
-                    );
-                  },
-                ),
-              ),
             if (sub != null && _tl.burnSubtitles)
               Align(
                 alignment: _tl.style.top ? Alignment.topCenter : Alignment.bottomCenter,
@@ -1778,6 +1753,19 @@ class _EditorPanelState extends State<EditorPanel> {
             value: _tl.burnSubtitles,
             onChanged: (v) => _set(_tl.copyWith(burnSubtitles: v)),
           ),
+          TeMiniSlider(
+            label: 'စာတန်း အရွယ်',
+            value: _tl.style.size,
+            min: 0.03,
+            max: 0.09,
+            onChanged: (v, save) {
+              if (save) _set(_tl.copyWith(style: _tl.style.copyWith(size: v)));
+            },
+          ),
+          Wrap(spacing: 8, children: [
+            ChoiceChip(label: const Text('အောက်'), selected: !_tl.style.top, onSelected: (_) => _set(_tl.copyWith(style: _tl.style.copyWith(top: false)))),
+            ChoiceChip(label: const Text('အပေါ်'), selected: _tl.style.top, onSelected: (_) => _set(_tl.copyWith(style: _tl.style.copyWith(top: true)))),
+          ]),
         ],
       );
     }
@@ -1997,6 +1985,19 @@ class _EditorPanelState extends State<EditorPanel> {
             value: _tl.burnSubtitles,
             onChanged: (v) => _set(_tl.copyWith(burnSubtitles: v)),
           ),
+          TeMiniSlider(
+            label: 'စာတန်း အရွယ်',
+            value: _tl.style.size,
+            min: 0.03,
+            max: 0.09,
+            onChanged: (v, save) {
+              if (save) _set(_tl.copyWith(style: _tl.style.copyWith(size: v)));
+            },
+          ),
+          Wrap(spacing: 8, children: [
+            ChoiceChip(label: const Text('အောက်'), selected: !_tl.style.top, onSelected: (_) => _set(_tl.copyWith(style: _tl.style.copyWith(top: false)))),
+            ChoiceChip(label: const Text('အပေါ်'), selected: _tl.style.top, onSelected: (_) => _set(_tl.copyWith(style: _tl.style.copyWith(top: true)))),
+          ]),
         ],
       );
     }
@@ -2023,6 +2024,33 @@ class _EditorPanelState extends State<EditorPanel> {
     }
 
     // Default when an effect is selected directly on the timeline
+    if (sel != null && sel.tool == TransformTool.motionGraphics && motionSlidersFor(sel.params).isNotEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TeMotionSliders(op: sel, onChange: _changeOp),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: () => setState(() => _motionMore = !_motionMore),
+              icon: Icon(_motionMore ? Icons.expand_less_rounded : Icons.expand_more_rounded, size: 18),
+              label: Text(_motionMore ? 'လျှော့ပြ' : 'စာ၊ အရောင်၊ တခြား ...', style: const TextStyle(fontSize: 12)),
+            ),
+          ),
+          if (_motionMore)
+            TeInlineEditor(
+              key: ValueKey(sel.id),
+              op: sel,
+              posMs: _posMs,
+              onChange: _changeOp,
+              onStatus: (st) => _setPlan(_plan.setOpStatus(sel.id, st)),
+              onDelete: () => _setPlan(_plan.removeOp(sel.id)),
+              onClose: () => setState(() => _selId = null),
+              onDetails: () => _selectedDetails(sel),
+            ),
+        ],
+      );
+    }
     if (sel != null) {
       return TeInlineEditor(
         key: ValueKey(sel.id),
