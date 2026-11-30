@@ -1,3 +1,4 @@
+import 'concat_export_map.dart' show isPreviewOnlyOp;
 import 'te_frames.dart';
 import 'timeline.dart';
 import 'transformative_plan.dart';
@@ -367,11 +368,15 @@ LookAdjust? lookFromParams(Map<String, Object?> p) {
   final b = p['brightness'];
   final c = p['contrast'];
   final s = p['saturation'] ?? 0;
-  if (b is! num || c is! num || s is! num) return null;
-  if (!b.isFinite || !c.isFinite || !s.isFinite) return null;
+  final r = p['red'] ?? 0;
+  final g = p['green'] ?? 0;
+  final bl = p['blue'] ?? 0;
+  if (b is! num || c is! num || s is! num || r is! num || g is! num || bl is! num) return null;
+  if (!b.isFinite || !c.isFinite || !s.isFinite || !r.isFinite || !g.isFinite || !bl.isFinite) return null;
   if (b < -LookAdjust.limit || b > LookAdjust.limit || c < -LookAdjust.limit || c > LookAdjust.limit) return null;
   if (s < -LookAdjust.satLimit || s > LookAdjust.satLimit) return null;
-  final l = LookAdjust(b.toDouble(), c.toDouble(), s.toDouble());
+  if (r.abs() > LookAdjust.castLimit || g.abs() > LookAdjust.castLimit || bl.abs() > LookAdjust.castLimit) return null;
+  final l = LookAdjust(b.toDouble(), c.toDouble(), s.toDouble(), r.toDouble(), g.toDouble(), bl.toDouble());
   return l.isNeutral ? null : l;
 }
 
@@ -435,7 +440,9 @@ CompileResult compileOps(List<VideoPiece> pieces, List<TransformOp> ops) {
   final sounds = <TransformOp>[];
   for (final op in approved) {
     final name = op.tool.title;
-    if (!op.valid) {
+    if (isPreviewOnlyOp(op)) {
+      notes.add('${op.params['concatId'] ?? name} — editor preview မှာပဲ ကြည့်လို့ရတယ်၊ export ထဲ မပါသေးလို့ ချန်ထားတယ်');
+    } else if (!op.valid) {
       notes.add('$name — အချိန် မမှန်လို့ ချန်ထားတယ်');
     } else if (op.tool == TransformTool.cropReframe ||
         op.tool == TransformTool.colorGrade ||

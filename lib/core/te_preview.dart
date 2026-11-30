@@ -1,3 +1,4 @@
+import 'concat_export_map.dart' show isPreviewOnlyOp;
 import 'te_compile.dart';
 import 'timeline.dart';
 import 'transformative_plan.dart';
@@ -101,6 +102,7 @@ List<PreviewMotion> previewMotions(List<TransformOp> ops, int posMs) {
   final out = <PreviewMotion>[];
   for (final o in opsAt(ops, posMs)) {
     if (o.tool != TransformTool.motionGraphics && o.tool != TransformTool.pictureInPicture) continue;
+    if (isPreviewOnlyOp(o)) continue; // drawn by the effect preview, never by the export
     final m = motionFromParams(o.params);
     if (m != null) out.add(PreviewMotion(o.id, m, proposed: o.status == OpStatus.proposed, startMs: o.startMs, endMs: o.endMs));
   }
@@ -157,10 +159,12 @@ List<double> lookMatrix(LookAdjust l) {
   final s = 1 + l.saturation;
   const lr = 0.2126, lg = 0.7152, lb = 0.0722;
   final a = (1 - s) * lr, b = (1 - s) * lg, c = (1 - s) * lb;
+  // Colour cast: each output channel is scaled (1 + cast), like the renderer's RGB adjustment.
+  final rs = 1 + l.red, gs = 1 + l.green, bs = 1 + l.blue;
   return [
-    m * (a + s), m * b, m * c, 0, o, //
-    m * a, m * (b + s), m * c, 0, o, //
-    m * a, m * b, m * (c + s), 0, o, //
+    rs * m * (a + s), rs * m * b, rs * m * c, 0, rs * o, //
+    gs * m * a, gs * m * (b + s), gs * m * c, 0, gs * o, //
+    bs * m * a, bs * m * b, bs * m * (c + s), 0, bs * o, //
     0, 0, 0, 1, 0, //
   ];
 }

@@ -17,6 +17,7 @@ import '../core/te_motion_sliders.dart';
 import '../core/te_preview.dart';
 import '../core/theme.dart';
 import '../core/concat_effect_engine.dart';
+import '../core/concat_export_map.dart';
 import '../core/editor_canvas.dart';
 import '../core/render_plan.dart' show OutRatio;
 import '../core/sub_presets.dart';
@@ -128,6 +129,30 @@ class _EditorPanelState extends State<EditorPanel> {
     if (mounted && widget.project.hasVideo) {
       await Future<void>.delayed(const Duration(milliseconds: 350));
       if (mounted) _ensurePlayer();
+    }
+  }
+
+  /// A catalogue effect was tapped. If the export can draw it, it becomes (or updates) the real operation for it (colour
+  /// look, blur, flip, vignette); if not, it is a preview-only placeholder that the export skips and says so.
+  void _applyConcat(ConcatEffectItem item, double pct) {
+    final sel = _selected;
+    final plan = concatExportPlan(item.id, item.kind, pct);
+    if (plan == null) {
+      final params = concatPreviewOnlyParams(item.id, item.kind, pct);
+      if (sel != null && sel.tool == TransformTool.motionGraphics && isPreviewOnlyOp(sel)) {
+        _changeOp(sel.copyWith(params: {...sel.params, ...params}), true);
+      } else {
+        _quickAdd(TransformTool.motionGraphics, kind: 'tint', extra: params);
+      }
+      return;
+    }
+    // Reuse the selected clip when it is the same kind of operation (a motion graphic only when it came from this bar).
+    final reuse = sel != null && sel.tool == plan.tool && (plan.tool != TransformTool.motionGraphics || sel.params['concatId'] != null);
+    if (reuse) {
+      final merged = {...sel.params, ...plan.params}..remove('previewOnly');
+      _changeOp(sel.copyWith(params: merged), true);
+    } else {
+      _quickAdd(plan.tool, kind: plan.tool == TransformTool.motionGraphics ? 'vignette' : '', extra: plan.params);
     }
   }
 
@@ -1560,7 +1585,7 @@ class _EditorPanelState extends State<EditorPanel> {
     final activeConcatId = sel?.params['concatId'] as String?;
     final activeConcatKind = (sel?.params['concatKind'] as String?) ?? 'effect';
     final activeConcatPct = ((sel?.params['intensity'] as num?) ?? 50).toDouble();
-    final fxState = (sel != null && activeConcatId != null && opsAt([sel], _posMs).isNotEmpty)
+    final fxState = (sel != null && activeConcatId != null && isPreviewOnlyOp(sel) && opsAt([sel], _posMs).isNotEmpty)
         ? ConcatEffectEngine.evaluate(
             effectId: activeConcatId,
             kind: activeConcatKind,
@@ -1701,10 +1726,28 @@ class _EditorPanelState extends State<EditorPanel> {
   }
 
   /// Tabs whose choices are shown (and kept in the project) but that the export does not draw yet.
-  static const _notInExport = {'effects', 'filters', 'transitions', 'animation', 'mask'};
+  static const _notInExport = {'transitions', 'animation', 'mask'};
 
   Widget _buildConcatDrawerBody(List<SrtEntry> remapped) {
     final body = _concatDrawerInner(remapped);
+    if (_concatTab == 'effects' || _concatTab == 'filters') {
+      final sel = _selected;
+      final only = sel != null && isPreviewOnlyOp(sel);
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Container(
+          margin: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(color: (only ? DfColors.warn : Colors.white).withValues(alpha: only ? 0.14 : 0.06), borderRadius: BorderRadius.circular(8)),
+          child: Text(
+            only
+                ? 'ရွေးထားတဲ့ effect က preview မှာပဲ ပေါ်မယ်၊ export လုပ်တဲ့ ဗီဒီယိုထဲ မပါသေးပါဘူး။'
+                : 'အပေါ်မှာ 👁 မပါတဲ့ ဟာတွေက export ထဲ ပါမယ် (Filter အားလုံး၊ Mirror၊ Gaussian Blur၊ Contrast၊ Exposure၊ Saturation၊ White Balance၊ Vignette)။ 👁 ပါတာတွေက preview ပဲ။ Concat ရဲ့ မူရင်းနဲ့ အတိအကျ မတူဘဲ ခန့်မှန်းထားတဲ့ look ပါ။',
+            style: TextStyle(color: only ? DfColors.warn : Colors.white60, fontSize: 11.5),
+          ),
+        ),
+        body,
+      ]);
+    }
     if (!_notInExport.contains(_concatTab)) return body;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Container(
@@ -1731,23 +1774,18 @@ class _EditorPanelState extends State<EditorPanel> {
           TeConcatEffectsBar(
             selectedOp: sel,
             initialTab: initTab,
-            onApplyPreset: (presetId, patch) {
-              if (sel != null) {
-                _changeOp(sel.copyWith(params: {...sel.params, ...patch, 'preset': presetId}), true);
-              } else {
-                _quickAdd(mg, kind: 'tint', extra: {...patch, 'preset': presetId});
-              }
-            },
+            onApplyPreset: _applyConcat,
             onIntensityChanged: (op, pct, save) {
-              final factor = (pct.abs() / 100.0).clamp(0.0, 1.0);
-              final updated = {...op.params, 'intensity': pct.round()};
-              if (updated.containsKey('strength')) {
-                updated['strength'] = double.parse((5.0 + factor * 50.0).clamp(5.0, 60.0).toStringAsFixed(1));
+              final id = op.params['concatId'];
+              final kind = (op.params['concatKind'] as String?) ?? 'effect';
+              if (id is String) {
+                final plan = concatExportPlan(id, kind, pct);
+                if (plan != null && plan.tool == op.tool) {
+                  _changeOp(op.copyWith(params: {...op.params, ...plan.params}), save);
+                  return;
+                }
               }
-              if (updated.containsKey('size')) {
-                updated['size'] = double.parse((0.04 + factor * 0.45).clamp(0.03, 0.95).toStringAsFixed(3));
-              }
-              _changeOp(op.copyWith(params: updated), save);
+              _changeOp(op.copyWith(params: {...op.params, 'intensity': pct.round()}), save);
             },
           ),
         ],
@@ -2109,7 +2147,7 @@ class _EditorPanelState extends State<EditorPanel> {
     final activeConcatId = sel?.params['concatId'] as String?;
     final activeConcatKind = (sel?.params['concatKind'] as String?) ?? 'effect';
     final activeConcatPct = ((sel?.params['intensity'] as num?) ?? 50).toDouble();
-    final fxState = (sel != null && activeConcatId != null && opsAt([sel], _posMs).isNotEmpty)
+    final fxState = (sel != null && activeConcatId != null && isPreviewOnlyOp(sel) && opsAt([sel], _posMs).isNotEmpty)
         ? ConcatEffectEngine.evaluate(
             effectId: activeConcatId,
             kind: activeConcatKind,

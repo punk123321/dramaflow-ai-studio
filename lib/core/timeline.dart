@@ -54,38 +54,63 @@ class CropFrame {
 /// to 1 (twice as colourful), 0 = as shot. Only changes how the picture looks;
 /// the original is never changed.
 class LookAdjust {
-  const LookAdjust(this.brightness, this.contrast, [this.saturation = 0]);
+  const LookAdjust(this.brightness, this.contrast, [this.saturation = 0, this.red = 0, this.green = 0, this.blue = 0]);
 
   static const limit = 0.6;
   static const satLimit = 1.0;
 
+  /// Colour cast: how much each colour channel is turned up (+) or down (-), 0 = as shot.
+  /// Warm looks raise [red] and lower [blue]; cool looks do the opposite.
+  static const castLimit = 0.5;
+
   final double brightness;
   final double contrast;
   final double saturation;
+  final double red;
+  final double green;
+  final double blue;
 
-  bool get isNeutral => brightness == 0 && contrast == 0 && saturation == 0;
+  bool get hasCast => red != 0 || green != 0 || blue != 0;
+
+  bool get isNeutral => brightness == 0 && contrast == 0 && saturation == 0 && !hasCast;
+
+  static double _fit(double v, double lim) => v.isNaN ? 0 : v.clamp(-lim, lim).toDouble();
 
   LookAdjust get fitted => LookAdjust(
-        brightness.isNaN ? 0 : brightness.clamp(-limit, limit).toDouble(),
-        contrast.isNaN ? 0 : contrast.clamp(-limit, limit).toDouble(),
-        saturation.isNaN ? 0 : saturation.clamp(-satLimit, satLimit).toDouble(),
+        _fit(brightness, limit),
+        _fit(contrast, limit),
+        _fit(saturation, satLimit),
+        _fit(red, castLimit),
+        _fit(green, castLimit),
+        _fit(blue, castLimit),
       );
 
-  /// `[b, c]`, or `[b, c, s]` when the colour strength is changed.
-  List<double> toJson() => saturation == 0 ? [brightness, contrast] : [brightness, contrast, saturation];
+  /// `[b, c]`, `[b, c, s]` when the colour strength is changed, or `[b, c, s, r, g, bl]` when there is a colour cast.
+  List<double> toJson() => hasCast
+      ? [brightness, contrast, saturation, red, green, blue]
+      : saturation == 0
+          ? [brightness, contrast]
+          : [brightness, contrast, saturation];
 
   static LookAdjust? fromJson(Object? v) {
-    if (v is! List || (v.length != 2 && v.length != 3) || v.any((e) => e is! num)) return null;
-    final l = LookAdjust((v[0] as num).toDouble(), (v[1] as num).toDouble(), v.length == 3 ? (v[2] as num).toDouble() : 0).fitted;
+    if (v is! List || (v.length != 2 && v.length != 3 && v.length != 6) || v.any((e) => e is! num)) return null;
+    double at(int i) => v.length > i ? (v[i] as num).toDouble() : 0;
+    final l = LookAdjust(at(0), at(1), at(2), at(3), at(4), at(5)).fitted;
     return l.isNeutral ? null : l;
   }
 
   @override
   bool operator ==(Object other) =>
-      other is LookAdjust && other.brightness == brightness && other.contrast == contrast && other.saturation == saturation;
+      other is LookAdjust &&
+      other.brightness == brightness &&
+      other.contrast == contrast &&
+      other.saturation == saturation &&
+      other.red == red &&
+      other.green == green &&
+      other.blue == blue;
 
   @override
-  int get hashCode => Object.hash(brightness, contrast, saturation);
+  int get hashCode => Object.hash(brightness, contrast, saturation, red, green, blue);
 }
 
 /// Blur strength limits (shared by the operation check and the saved timeline).

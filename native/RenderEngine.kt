@@ -46,6 +46,7 @@ import androidx.media3.effect.FrameDropEffect
 import androidx.media3.effect.Crop
 import androidx.media3.effect.GaussianBlur
 import androidx.media3.effect.HslAdjustment
+import androidx.media3.effect.RgbAdjustment
 import androidx.media3.effect.MatrixTransformation
 import androidx.media3.effect.ScaleAndRotateTransformation
 import androidx.media3.effect.OverlayEffect
@@ -815,13 +816,22 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
      * saturation adjustment takes -100 to 100.
      */
     private fun lookEffects(l: JSONArray): List<Effect> {
-        if (l.length() != 2 && l.length() != 3) return emptyList()
+        // [b, c], [b, c, s] or [b, c, s, r, g, bl] (colour cast: each channel scaled by 1 + value).
+        if (l.length() != 2 && l.length() != 3 && l.length() != 6) return emptyList()
         val out = ArrayList<Effect>()
         out.add(Brightness(l.getDouble(0).toFloat()))
         out.add(Contrast(l.getDouble(1).toFloat()))
-        if (l.length() == 3) {
+        if (l.length() >= 3) {
             val s = (l.getDouble(2).toFloat() * 100f).coerceIn(-100f, 100f)
             if (s != 0f) out.add(HslAdjustment.Builder().adjustSaturation(s).build())
+        }
+        if (l.length() == 6) {
+            val r = (1f + l.getDouble(3).toFloat()).coerceIn(0.5f, 1.5f)
+            val g = (1f + l.getDouble(4).toFloat()).coerceIn(0.5f, 1.5f)
+            val b = (1f + l.getDouble(5).toFloat()).coerceIn(0.5f, 1.5f)
+            if (r != 1f || g != 1f || b != 1f) {
+                out.add(RgbAdjustment.Builder().setRedScale(r).setGreenScale(g).setBlueScale(b).build())
+            }
         }
         return out
     }

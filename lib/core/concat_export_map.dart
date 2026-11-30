@@ -1,0 +1,188 @@
+/// Which Concat catalogue effects the export can really draw, and as what.
+///
+/// The export has a small set of real tools: a colour look (brightness, contrast, colour strength and a warm/cool colour
+/// cast), a whole-picture Gaussian blur, a mirror/flip, and the motion-graphic overlays (tint, vignette ...). A Concat
+/// effect is mapped onto one of them with values scaled by the strength slider (-100..100). Everything else (shake, glitch,
+/// transitions, audio effects ...) has no export tool yet: [concatExportPlan] returns null and the editor marks it as
+/// preview only. These are approximations of the look, not copies of Concat's own filters. Plain Dart.
+library;
+
+import 'transformative_plan.dart';
+
+/// What to write into the project: the tool and its parameters.
+class ConcatExportPlan {
+  const ConcatExportPlan(this.tool, this.params, {this.partial = false});
+
+  final TransformTool tool;
+  final Map<String, Object?> params;
+
+  /// Only the colour part of the look is drawn (the grain, scan lines, glow ... of the original are not).
+  final bool partial;
+}
+
+/// brightness, contrast, colour strength, red, green, blue at +100 %.
+typedef _Look = (double, double, double, double, double, double);
+
+const Map<String, _Look> _filterLooks = {
+  'concat.adjust': (0.05, 0.1, 0.1, 0, 0, 0),
+  'concat.after-hours': (-0.12, 0.25, -0.15, -0.08, 0, 0.1),
+  'concat.aquamarine': (0.05, 0.1, 0.25, -0.1, 0.06, 0.1),
+  'concat.autumn': (0, 0.1, 0.15, 0.15, 0.02, -0.15),
+  'concat.bleach-bypass': (0, 0.35, -0.5, 0, 0, 0),
+  'concat.blush': (0.06, -0.05, 0, 0.1, 0, 0.02),
+  'concat.bronze': (0, 0.2, -0.3, 0.15, 0.05, -0.15),
+  'concat.city-lights': (-0.05, 0.25, 0.35, 0, 0, 0.08),
+  'concat.classic-chrome': (-0.03, 0.15, -0.3, 0.03, 0, 0.02),
+  'concat.clean': (0.02, 0.08, 0.1, 0, 0, 0),
+  'concat.cloudless-sky': (0, 0.1, 0.15, -0.08, 0, 0.12),
+  'concat.contrast-pop': (0, 0.4, 0.1, 0, 0, 0),
+  'concat.cool': (0, 0, 0, -0.1, 0, 0.12),
+  'concat.cool-blue': (-0.03, 0.15, -0.1, -0.12, 0, 0.2),
+  'concat.cyberpunk': (-0.05, 0.3, 0.35, 0.1, -0.08, 0.2),
+  'concat.delicious': (0.04, 0.15, 0.4, 0.12, 0, -0.08),
+  'concat.dreamy': (0.1, -0.2, -0.1, 0.05, 0, 0.05),
+  'concat.falling-dust': (0.03, -0.1, -0.25, 0.1, 0.04, -0.08),
+  'concat.film': (0, 0.2, -0.1, 0.06, 0, -0.04),
+  'concat.fresh': (0.08, 0.12, 0.25, -0.03, 0.04, 0),
+  'concat.golden-hour': (0.04, 0.08, 0.15, 0.2, 0.05, -0.18),
+  'concat.high-contrast-mono': (0, 0.5, -1, 0, 0, 0),
+  'concat.indie': (-0.02, 0.1, -0.2, -0.04, 0.06, 0.02),
+  'concat.instant-print': (0.06, -0.12, -0.15, 0.1, 0.03, -0.04),
+  'concat.landscape-pop': (0, 0.2, 0.4, -0.04, 0.06, 0.06),
+  'concat.linen': (0.07, -0.15, -0.2, 0.07, 0.04, -0.02),
+  'concat.luminous': (0.1, -0.05, 0, 0.04, 0.02, 0),
+  'concat.mint-haze': (0.06, -0.12, -0.2, -0.05, 0.1, 0.02),
+  'concat.mono': (0, 0.15, -1, 0, 0, 0),
+  'concat.moody': (-0.1, 0.25, -0.35, 0.06, 0, -0.04),
+  'concat.natural': (0.03, 0.05, 0.05, 0.03, 0, 0),
+  'concat.neon': (-0.05, 0.35, 0.5, 0.12, -0.1, 0.2),
+  'concat.night': (0.1, -0.05, -0.15, -0.1, 0, 0.15),
+  'concat.noir': (-0.08, 0.4, -0.7, -0.05, 0, 0.05),
+  'concat.pink-fuzz': (0.06, -0.2, 0, 0.12, -0.03, 0.08),
+  'concat.point-and-shoot': (0.1, 0.3, 0.1, 0, 0, 0),
+  'concat.retro-70s': (0.04, -0.1, -0.25, 0.18, 0.08, -0.2),
+  'concat.retro-cartoon': (0, 0.3, 0.6, 0, 0, 0),
+  'concat.rosy': (0.05, -0.05, 0.05, 0.12, -0.02, 0.04),
+  'concat.sci-fi': (-0.03, 0.2, -0.3, -0.1, 0.02, 0.15),
+  'concat.silver': (0.05, -0.1, -1, -0.03, 0, 0.04),
+  'concat.soft-light': (0.06, -0.2, -0.05, 0, 0, 0),
+  'concat.spooky': (-0.1, 0.3, -0.4, -0.1, 0.08, 0.06),
+  'concat.super-8': (0.02, -0.05, -0.2, 0.15, 0.04, -0.15),
+  'concat.teal-orange': (0, 0.25, 0.15, 0.12, -0.04, -0.12),
+  'concat.tropical': (0.05, 0.12, 0.45, -0.05, 0.08, 0.05),
+  'concat.vaporwave': (0, 0.2, 0.5, 0.15, -0.1, 0.2),
+  'concat.vhs': (0.03, -0.1, -0.15, 0.05, 0, 0.05),
+  'concat.vibrance': (0, 0.05, 0.35, 0, 0, 0),
+  'concat.vintage': (0.04, -0.15, -0.3, 0.14, 0.06, -0.14),
+  'concat.vivid': (0, 0.25, 0.5, 0, 0, 0),
+  'concat.walnut': (-0.02, 0.12, -0.1, 0.14, 0.04, -0.12),
+  'concat.warm': (0, 0, 0, 0.12, 0.02, -0.12),
+  'concat.wet-street': (-0.03, 0.1, -0.35, -0.08, 0.02, 0.1),
+  'concat.whitewash': (0.12, -0.2, -0.2, -0.02, 0, 0.03),
+  'concat.window-seat': (0.05, -0.12, -0.1, 0.03, 0, 0),
+  'concat.winter-cool': (0.02, -0.12, -0.35, -0.1, 0, 0.15),
+};
+
+/// Filters whose real look also has texture (grain, scan lines, dust, glow, ink edges): only the colour is drawn.
+const Set<String> _colourOnly = {
+  'concat.vhs',
+  'concat.super-8',
+  'concat.falling-dust',
+  'concat.retro-cartoon',
+  'concat.dreamy',
+  'concat.film',
+  'concat.point-and-shoot',
+  'concat.instant-print',
+  'concat.city-lights',
+  'concat.neon',
+  'concat.teal-orange',
+  'concat.cyberpunk',
+};
+
+double _r(num v) => double.parse(v.toStringAsFixed(3));
+
+Map<String, Object?> _look(String id, String kind, double pct, double b, double c, double s, double r, double g, double bl) => {
+      'concatId': id,
+      'concatKind': kind,
+      'intensity': pct.round(),
+      'brightness': _r(b.clamp(-0.6, 0.6)),
+      'contrast': _r(c.clamp(-0.6, 0.6)),
+      'saturation': _r(s.clamp(-1.0, 1.0)),
+      'red': _r(r.clamp(-0.5, 0.5)),
+      'green': _r(g.clamp(-0.5, 0.5)),
+      'blue': _r(bl.clamp(-0.5, 0.5)),
+    };
+
+/// The export plan for a catalogue item at strength [pct] (-100..100), or null when the export cannot draw it yet.
+ConcatExportPlan? concatExportPlan(String id, String kind, double pct) {
+  final signed = (pct / 100.0).clamp(-1.0, 1.0);
+  final mag = signed.abs();
+
+  final look = _filterLooks[id];
+  if (kind == 'filter' && look != null) {
+    return ConcatExportPlan(
+      TransformTool.colorGrade,
+      _look(id, kind, pct, look.$1 * signed, look.$2 * signed, look.$3 * signed, look.$4 * signed, look.$5 * signed, look.$6 * signed),
+      partial: _colourOnly.contains(id),
+    );
+  }
+  if (kind != 'effect') return null;
+
+  switch (id) {
+    case 'concat.contrast':
+      return ConcatExportPlan(TransformTool.colorGrade, _look(id, kind, pct, 0, 0.6 * signed, 0, 0, 0, 0));
+    case 'concat.exposure':
+      return ConcatExportPlan(TransformTool.colorGrade, _look(id, kind, pct, 0.4 * signed, 0, 0, 0, 0, 0));
+    case 'concat.saturation':
+      return ConcatExportPlan(TransformTool.colorGrade, _look(id, kind, pct, 0, 0, signed, 0, 0, 0));
+    case 'concat.white-balance':
+      return ConcatExportPlan(TransformTool.colorGrade, _look(id, kind, pct, 0, 0, 0, 0.25 * signed, 0, -0.25 * signed));
+    case 'concat.gaussian-blur':
+      return ConcatExportPlan(TransformTool.blur, {
+        'concatId': id,
+        'concatKind': kind,
+        'intensity': pct.round(),
+        'strength': double.parse((1.0 + mag * 49.0).toStringAsFixed(1)),
+      });
+    case 'concat.mirror':
+      return ConcatExportPlan(TransformTool.mirrorFlip, {
+        'concatId': id,
+        'concatKind': kind,
+        'intensity': pct.round(),
+        'horizontal': true,
+        'vertical': pct < 0,
+      });
+    case 'concat.vignette':
+      return ConcatExportPlan(TransformTool.motionGraphics, {
+        'concatId': id,
+        'concatKind': kind,
+        'intensity': pct.round(),
+        'kind': 'vignette',
+        'x': 0.5,
+        'y': 0.5,
+        'size': _r((0.1 + mag * 0.85).clamp(0.1, 0.95)),
+        'color': 0xFF000000,
+      });
+  }
+  return null;
+}
+
+/// True when the export can draw this catalogue item.
+bool concatExportable(String id, String kind) => concatExportPlan(id, kind, 50) != null;
+
+/// An effect the export cannot draw yet: a motion-graphic placeholder that only the editor's preview reads.
+/// `previewOnly` makes the export skip it (and say so) instead of drawing something that is not this effect.
+Map<String, Object?> concatPreviewOnlyParams(String id, String kind, double pct) => {
+      'kind': 'tint',
+      'x': 0.5,
+      'y': 0.5,
+      'size': 0.2,
+      'color': 0xFF000000,
+      'concatId': id,
+      'concatKind': kind,
+      'intensity': pct.round(),
+      'previewOnly': true,
+    };
+
+/// Is this operation one of those preview-only placeholders?
+bool isPreviewOnlyOp(TransformOp op) => op.params['previewOnly'] == true;

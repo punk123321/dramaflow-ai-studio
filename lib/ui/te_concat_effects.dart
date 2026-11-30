@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../core/concat_export_map.dart';
 import '../core/theme.dart';
 import '../core/transformative_plan.dart';
 
@@ -215,7 +216,8 @@ class TeConcatEffectsBar extends StatefulWidget {
   });
 
   final TransformOp? selectedOp;
-  final void Function(String presetId, Map<String, Object?> patch) onApplyPreset;
+  /// An item was tapped; the editor turns it into (or updates) the right operation.
+  final void Function(ConcatEffectItem item, double intensityPct) onApplyPreset;
   final void Function(TransformOp op, double intensityPct, bool save) onIntensityChanged;
   final String initialTab;
 
@@ -265,71 +267,13 @@ class _TeConcatEffectsBarState extends State<TeConcatEffectsBar> {
     if (pct is num) _intensityPct = pct.toDouble().clamp(-100.0, 100.0);
   }
 
-  Map<String, Object?> _buildPatch(String id, String kind, double pct) {
-    final mag = (pct.abs() / 100.0).clamp(0.0, 1.0);
-    final signed = pct / 100.0;
-    final currentKind = widget.selectedOp?.params['kind'] as String?;
-
-    if (kind == 'audio') {
-      return {
-        'concatId': id,
-        'concatKind': kind,
-        'intensity': pct.round(),
-        'gain': double.parse((1.0 + signed * 0.8).toStringAsFixed(2)),
-      };
-    }
-
-    if (id.contains('mirror')) {
-      return {
-        'concatId': id,
-        'concatKind': kind,
-        'intensity': pct.round(),
-        'horizontal': true,
-        'vertical': pct < 0,
-      };
-    }
-
-    if (id.contains('blur') || id == 'concat.pixelate') {
-      final blurStrength = double.parse((5.0 + mag * 45.0).clamp(5.0, 60.0).toStringAsFixed(1));
-      return {
-        'concatId': id,
-        'concatKind': kind,
-        'intensity': pct.round(),
-        'strength': blurStrength,
-        if (currentKind == 'blurBox') 'edge': true,
-      };
-    }
-
-    if (id.contains('zoom')) {
-      final zoomVal = double.parse((1.0 + mag * 1.8).clamp(1.0, 3.0).toStringAsFixed(2));
-      return {
-        'concatId': id,
-        'concatKind': kind,
-        'intensity': pct.round(),
-        'zoom': zoomVal,
-        'cx': 0.5,
-        'cy': 0.5,
-      };
-    }
-
-    final validSize = double.parse((0.04 + mag * 0.45).clamp(0.03, 0.95).toStringAsFixed(3));
-    return {
-      'concatId': id,
-      'concatKind': kind,
-      'intensity': pct.round(),
-      'size': validSize,
-      if (currentKind == 'tint' || kind == 'filter') 'kind': 'tint',
-      if (currentKind == 'tint' || kind == 'filter') 'color': 0xFF00E5FF,
-    };
-  }
-
   void _pickItem(ConcatEffectItem item) {
     HapticFeedback.selectionClick();
     setState(() {
       _activeId = item.id;
       _activeName = item.name;
     });
-    widget.onApplyPreset(item.id, _buildPatch(item.id, item.kind, _intensityPct));
+    widget.onApplyPreset(item, _intensityPct);
   }
 
   Future<void> _openAllSheet() async {
@@ -475,6 +419,9 @@ class _TeConcatEffectsBarState extends State<TeConcatEffectsBar> {
                                 item.name.characters.take(2).toString().toUpperCase(),
                                 style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800),
                               ),
+                              // An effect the export cannot draw yet: the eye marks "preview only".
+                              if (!concatExportable(item.id, item.kind))
+                                const Positioned(top: 2, right: 2, child: Icon(Icons.visibility_outlined, size: 11, color: Colors.white54)),
                               if (active)
                                 Positioned(
                                   bottom: 2,
@@ -754,7 +701,7 @@ class _ConcatAllEffectsSheetState extends State<_ConcatAllEffectsSheet> {
                               style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
                             ),
                             Text(
-                              item.category,
+                              concatExportable(item.id, item.kind) ? item.category : '👁 ${item.category} · preview ပဲ',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(color: Colors.white54, fontSize: 9.5),

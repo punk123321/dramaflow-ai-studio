@@ -1027,3 +1027,15 @@ User (with a Mirror/Flip screenshot): clear the text boxes in the middle, keep o
 - Kept on purpose: the one-line reminder under the Blur box (use only on your own video, not to cover someone else's watermark).
 - Workflow Stage 4 list layout is unchanged (it still uses the full card).
 - Tests: `te_inline_compact_test.dart` (3 widget tests). Not phone-tested.
+
+## TE-81 (4/5): Effects and Filters reach the export (2026-11-30)
+User: do each missing tab fully, one by one. Second real wiring: the Effects / Filters tabs (Transitions is next).
+- Before: tapping a catalogue item only wrote `concatId`, size/strength into whatever op was selected (or a new tint); the export ignored `concatId` and could draw a plain cyan tint that was not the chosen effect.
+- New `lib/core/concat_export_map.dart` (`concatExportPlan`): a catalogue item at strength -100..100 becomes a real operation:
+  - all 56 Filters -> colour look (brightness, contrast, colour strength, warm/cool colour cast). Approximations by hand-set numbers, NOT Concat's own grades; 12 of them also have texture (grain, scan lines, dust, glow ...) that is not drawn (`partial`).
+  - Mirror -> Mirror/Flip, Gaussian Blur -> Blur, Contrast / Exposure / Saturation / White Balance -> colour look, Vignette -> vignette overlay.
+  - Everything else (shake, glitch, grain, glow, transitions, audio effects ... ~60 items) has no export tool: they are marked with an eye icon, kept as a `previewOnly` placeholder, drawn only by the editor's effect preview, and the export SKIPS them and lists them in the render notes.
+- Colour cast: `LookAdjust` has red/green/blue (-0.5..0.5); JSON look is `[b,c]`, `[b,c,s]` or `[b,c,s,r,g,bl]`; params `red`,`green`,`blue`; preview matrix scales channels; native `RenderEngine.kt` adds Media3 `RgbAdjustment` (CI-compiled only, never run on a phone).
+- Editor: tapping an item reuses the selected op when it is the same tool, otherwise adds a new one at the playhead; the strength slider re-computes the same operation. The generic "not in export" note for these two tabs is replaced by what is and is not exported. Transitions / Animation / Mask notes stay.
+- Tests: `concat_export_map_test.dart` (every filter valid at the extremes, mapping, compile into pieces/overlays, preview-only skipped).
+Not done: transitions, audio effects, animated effects (shake/zoom pulse/glitch), grain/glow textures, Colab render path (ignores looks with cast / overlays). Not phone-tested.
