@@ -115,7 +115,14 @@ void main() {
       for (final id in ['concat.shake', 'concat.glitch', 'concat.film-grain', 'concat.zoom-pulse']) {
         expect(concatExportPlan(id, 'effect', 50), isNull, reason: id);
       }
-      for (final t in ConcatEffectsCatalogue.transitions) {
+      for (final t in ConcatEffectsCatalogue.transitions.where((t) => !const {
+            'concat.fade-black',
+            'concat.fade-white',
+            'concat.flash-transition',
+            'concat.film-burn',
+            'concat.light-leak-flash',
+            'concat.light-leak-transition',
+          }.contains(t.id))) {
         expect(concatExportPlan(t.id, t.kind, 50), isNull, reason: t.id);
       }
       for (final a in ConcatEffectsCatalogue.audio) {
@@ -162,6 +169,54 @@ void main() {
       final v = concatExportPlan('concat.vignette', 'effect', 80)!;
       final r = compileOps(const [VideoPiece(0, 10000)], [_op('v', v.tool, v.params)]);
       expect(r.overlays.length, 1);
+    });
+  });
+
+  group('transitions', () {
+    test('six transitions are a dip to a colour; the rest need two pictures and stay preview only', () {
+      final ids = [for (final t in ConcatEffectsCatalogue.transitions) if (concatExportable(t.id, t.kind)) t.id];
+      expect(ids.toSet(), {
+        'concat.fade-black',
+        'concat.fade-white',
+        'concat.flash-transition',
+        'concat.film-burn',
+        'concat.light-leak-flash',
+        'concat.light-leak-transition',
+      });
+      expect(concatExportable('concat.dissolve', 'transition'), isFalse);
+      expect(concatExportable('concat.push', 'transition'), isFalse);
+    });
+
+    test('fade to black dips to black, fade to white to white', () {
+      final b = concatExportPlan('concat.fade-black', 'transition', 50)!;
+      final w = concatExportPlan('concat.fade-white', 'transition', 50)!;
+      expect(b.params['color'], 0xFF000000);
+      expect(w.params['color'], 0xFFFFFFFF);
+      expect(b.params['dir'], 'dip');
+      expect(b.tool, TransformTool.motionGraphics);
+    });
+
+    test('the strength slider sets the length, inside 0.4 to 2 seconds', () {
+      expect(concatExportPlan('concat.fade-black', 'transition', 0)!.spanMs, minTransitionMs);
+      expect(concatExportPlan('concat.fade-black', 'transition', 100)!.spanMs, maxTransitionMs);
+      expect(concatExportPlan('concat.fade-black', 'transition', -100)!.spanMs, maxTransitionMs);
+      final a = concatExportPlan('concat.fade-black', 'transition', 30)!.spanMs!;
+      final b = concatExportPlan('concat.fade-black', 'transition', 70)!.spanMs!;
+      expect(b, greaterThan(a));
+    });
+
+    test('light leak and film burn only get the colour, and say so', () {
+      expect(concatExportPlan('concat.film-burn', 'transition', 50)!.partial, isTrue);
+      expect(concatExportPlan('concat.fade-black', 'transition', 50)!.partial, isFalse);
+    });
+
+    test('every transition plan compiles into a fade overlay at the cut', () {
+      for (final id in ['concat.fade-black', 'concat.fade-white', 'concat.flash-transition', 'concat.film-burn', 'concat.light-leak-flash', 'concat.light-leak-transition']) {
+        final plan = concatExportPlan(id, 'transition', 60)!;
+        final r = compileOps(const [VideoPiece(0, 10000)], [_op('t', plan.tool, plan.params, s: 4000, e: 4000 + plan.spanMs!)]);
+        expect(r.overlays.length, 1, reason: id);
+        expect(r.overlays.single.toJson()['dir'], 'dip', reason: id);
+      }
     });
   });
 }

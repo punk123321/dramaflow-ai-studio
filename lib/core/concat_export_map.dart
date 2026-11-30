@@ -11,14 +11,35 @@ import 'transformative_plan.dart';
 
 /// What to write into the project: the tool and its parameters.
 class ConcatExportPlan {
-  const ConcatExportPlan(this.tool, this.params, {this.partial = false});
+  const ConcatExportPlan(this.tool, this.params, {this.partial = false, this.spanMs});
 
   final TransformTool tool;
   final Map<String, Object?> params;
 
   /// Only the colour part of the look is drawn (the grain, scan lines, glow ... of the original are not).
   final bool partial;
+
+  /// For a transition: how long the operation lasts (it is centred on the cut point, and the strength slider sets the length).
+  final int? spanMs;
 }
+
+/// Transitions the export can draw: a dip to a colour and back, centred on the cut. A real cross-dissolve, wipe, push, etc.
+/// needs two pictures at once and is not built, so those stay preview only.
+const Map<String, int> _transitionColours = {
+  'concat.fade-black': 0xFF000000,
+  'concat.fade-white': 0xFFFFFFFF,
+  'concat.flash-transition': 0xFFFFFFFF,
+  'concat.film-burn': 0xFFFF9800,
+  'concat.light-leak-flash': 0xFFFF9800,
+  'concat.light-leak-transition': 0xFFFF9800,
+};
+
+/// Transitions that only get the colour of the original (no film burn / light leak texture).
+const Set<String> _transitionPartial = {'concat.film-burn', 'concat.light-leak-flash', 'concat.light-leak-transition'};
+
+/// Shortest and longest transition (ms).
+const int minTransitionMs = 400;
+const int maxTransitionMs = 2000;
 
 /// brightness, contrast, colour strength, red, green, blue at +100 %.
 typedef _Look = (double, double, double, double, double, double);
@@ -124,6 +145,26 @@ ConcatExportPlan? concatExportPlan(String id, String kind, double pct) {
       TransformTool.colorGrade,
       _look(id, kind, pct, look.$1 * signed, look.$2 * signed, look.$3 * signed, look.$4 * signed, look.$5 * signed, look.$6 * signed),
       partial: _colourOnly.contains(id),
+    );
+  }
+  if (kind == 'transition') {
+    final colour = _transitionColours[id];
+    if (colour == null) return null;
+    return ConcatExportPlan(
+      TransformTool.motionGraphics,
+      {
+        'concatId': id,
+        'concatKind': kind,
+        'intensity': pct.round(),
+        'kind': 'fade',
+        'dir': 'dip',
+        'x': 0.5,
+        'y': 0.5,
+        'size': 0.5,
+        'color': colour,
+      },
+      partial: _transitionPartial.contains(id),
+      spanMs: (minTransitionMs + mag * (maxTransitionMs - minTransitionMs)).round(),
     );
   }
   if (kind != 'effect') return null;

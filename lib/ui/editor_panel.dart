@@ -132,6 +132,21 @@ class _EditorPanelState extends State<EditorPanel> {
     }
   }
 
+  /// A transition keeps its centre and takes the length from the strength slider (inside the video).
+  TransformOp _withSpan(TransformOp op, int? spanMs) {
+    if (spanMs == null) return op;
+    final vd = _vc?.value.duration.inMilliseconds ?? 0;
+    final dur = vd > 0 ? vd : _sourceMs;
+    final centre = (op.startMs + op.endMs) ~/ 2;
+    var from = centre - spanMs ~/ 2 < 0 ? 0 : centre - spanMs ~/ 2;
+    var to = from + spanMs;
+    if (dur > 0 && to > dur) {
+      to = dur;
+      from = to - spanMs < 0 ? 0 : to - spanMs;
+    }
+    return op.copyWith(startMs: from, endMs: to);
+  }
+
   /// A catalogue effect was tapped. If the export can draw it, it becomes (or updates) the real operation for it (colour
   /// look, blur, flip, vignette); if not, it is a preview-only placeholder that the export skips and says so.
   void _applyConcat(ConcatEffectItem item, double pct) {
@@ -150,9 +165,9 @@ class _EditorPanelState extends State<EditorPanel> {
     final reuse = sel != null && sel.tool == plan.tool && (plan.tool != TransformTool.motionGraphics || sel.params['concatId'] != null);
     if (reuse) {
       final merged = {...sel.params, ...plan.params}..remove('previewOnly');
-      _changeOp(sel.copyWith(params: merged), true);
+      _changeOp(_withSpan(sel.copyWith(params: merged), plan.spanMs), true);
     } else {
-      _quickAdd(plan.tool, kind: plan.tool == TransformTool.motionGraphics ? 'vignette' : '', extra: plan.params);
+      _quickAdd(plan.tool, kind: plan.spanMs != null ? 'flash' : (plan.tool == TransformTool.motionGraphics ? 'vignette' : ''), extra: plan.params, spanMs: plan.spanMs);
     }
   }
 
@@ -341,7 +356,7 @@ class _EditorPanelState extends State<EditorPanel> {
 
   /// One tap adds an effect at the playhead with sensible values and selects
   /// it, so it can be adjusted right under the preview.
-  void _quickAdd(TransformTool tool, {String kind = '', String text = '', Map<String, Object?>? extra}) {
+  void _quickAdd(TransformTool tool, {String kind = '', String text = '', Map<String, Object?>? extra, int? spanMs}) {
     final pos = _posMs < 0 ? 0 : _posMs;
     final vd = _vc?.value.duration.inMilliseconds ?? 0;
     final dur = vd > 0 ? vd : _sourceMs;
@@ -387,11 +402,21 @@ class _EditorPanelState extends State<EditorPanel> {
         params = const {};
     }
     if (extra != null) params = {...params, ...extra};
+    var from = _wholeVideo.contains(kind) ? 0 : pos;
+    if (spanMs != null) {
+      // A transition sits on the cut: centred on the playhead, kept inside the video.
+      from = pos - spanMs ~/ 2 < 0 ? 0 : pos - spanMs ~/ 2;
+      e = from + spanMs;
+      if (dur > 0 && e > dur) {
+        e = dur;
+        from = e - spanMs < 0 ? 0 : e - spanMs;
+      }
+    }
     final op = TransformOp(
       id: DateTime.now().microsecondsSinceEpoch.toString(),
       tool: tool,
-      startMs: _wholeVideo.contains(kind) ? 0 : pos,
-      endMs: e < pos ? pos : e,
+      startMs: from,
+      endMs: e < from ? from : e,
       params: params,
       status: OpStatus.approved,
     );
@@ -1726,11 +1751,11 @@ class _EditorPanelState extends State<EditorPanel> {
   }
 
   /// Tabs whose choices are shown (and kept in the project) but that the export does not draw yet.
-  static const _notInExport = {'transitions', 'animation', 'mask'};
+  static const _notInExport = {'animation', 'mask'};
 
   Widget _buildConcatDrawerBody(List<SrtEntry> remapped) {
     final body = _concatDrawerInner(remapped);
-    if (_concatTab == 'effects' || _concatTab == 'filters') {
+    if (_concatTab == 'effects' || _concatTab == 'filters' || _concatTab == 'transitions') {
       final sel = _selected;
       final only = sel != null && isPreviewOnlyOp(sel);
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -1741,7 +1766,9 @@ class _EditorPanelState extends State<EditorPanel> {
           child: Text(
             only
                 ? 'ရွေးထားတဲ့ effect က preview မှာပဲ ပေါ်မယ်၊ export လုပ်တဲ့ ဗီဒီယိုထဲ မပါသေးပါဘူး။'
-                : 'အပေါ်မှာ 👁 မပါတဲ့ ဟာတွေက export ထဲ ပါမယ် (Filter အားလုံး၊ Mirror၊ Gaussian Blur၊ Contrast၊ Exposure၊ Saturation၊ White Balance၊ Vignette)။ 👁 ပါတာတွေက preview ပဲ။ Concat ရဲ့ မူရင်းနဲ့ အတိအကျ မတူဘဲ ခန့်မှန်းထားတဲ့ look ပါ။',
+                : (_concatTab == 'transitions'
+                    ? 'Fade to Black / White၊ Flash၊ Film Burn၊ Light Leak Flash၊ Light Leak (၆ ခု) က export ထဲ ပါမယ် (ဖြတ်တဲ့နေရာမှာ အရောင်ထဲ ဝင်ပြီး ပြန်ထွက်တာ၊ strength နဲ့ အရှည်ညှိ)။ ကျန်တဲ့ (👁) Dissolve၊ Wipe၊ Push၊ Spin စတာတွေက shot နှစ်ခု တစ်ပြိုင်နက် လိုလို့ preview ပဲ။'
+                    : 'အပေါ်မှာ 👁 မပါတဲ့ ဟာတွေက export ထဲ ပါမယ် (Filter အားလုံး၊ Mirror၊ Gaussian Blur၊ Contrast၊ Exposure၊ Saturation၊ White Balance၊ Vignette)။ 👁 ပါတာတွေက preview ပဲ။ Concat ရဲ့ မူရင်းနဲ့ အတိအကျ မတူဘဲ ခန့်မှန်းထားတဲ့ look ပါ။'),
             style: TextStyle(color: only ? DfColors.warn : Colors.white60, fontSize: 11.5),
           ),
         ),
@@ -1781,7 +1808,7 @@ class _EditorPanelState extends State<EditorPanel> {
               if (id is String) {
                 final plan = concatExportPlan(id, kind, pct);
                 if (plan != null && plan.tool == op.tool) {
-                  _changeOp(op.copyWith(params: {...op.params, ...plan.params}), save);
+                  _changeOp(_withSpan(op.copyWith(params: {...op.params, ...plan.params}), plan.spanMs), save);
                   return;
                 }
               }

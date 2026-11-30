@@ -1039,3 +1039,10 @@ User: do each missing tab fully, one by one. Second real wiring: the Effects / F
 - Editor: tapping an item reuses the selected op when it is the same tool, otherwise adds a new one at the playhead; the strength slider re-computes the same operation. The generic "not in export" note for these two tabs is replaced by what is and is not exported. Transitions / Animation / Mask notes stay.
 - Tests: `concat_export_map_test.dart` (every filter valid at the extremes, mapping, compile into pieces/overlays, preview-only skipped).
 Not done: transitions, audio effects, animated effects (shake/zoom pulse/glitch), grain/glow textures, Colab render path (ignores looks with cast / overlays). Not phone-tested.
+
+## TE-81 (5/6): Transitions — six are drawn in the export (2026-11-30)
+- Fade to Black, Fade to White, Flash, Film Burn, Light Leak Flash, Light Leak = a dip to a colour and back (the existing Fade overlay, `dir: dip`), centred on the playhead; the strength slider sets the length (0.4 to 2 s). Film Burn / Light Leak get only the colour (no burn or leak texture), marked `partial`.
+- The other ~22 transitions (Dissolve, Wipe, Push, Cube, Spin, Zoom ...) need two pictures at once; the export has no cross-shot compositor, so they stay preview-only (eye icon, skipped with a note in the render notes).
+- Editor: `_quickAdd(spanMs)` and `_withSpan` keep a transition centred and inside the video when the slider moves.
+- Tests: transitions group in `concat_export_map_test.dart`.
+Not done: Animation tab (In/Out/Loop presets) and Mask tab (shapes) are still local choices only and keep the orange "not in export" note.
