@@ -996,3 +996,10 @@ The old list layout (Workflow Stage 4) also loses the box on the picture; a sele
 
 ## TE-80 (part 3): bigger timeline and bottom bar, like the Concat screenshot (2026-11-30)
 User sent a Concat screenshot and asked for "something like this, a bit bigger". Read as: taller timeline tracks and bigger bottom-bar icons, with the timeline getting more room than the picture. Timeline row 28 → 40, ruler 22 → 26, edge handles 24 → 28, block text 11 → 12.5; bottom bar height 64 → 78, icons 22 → 28, labels 10.5 → 12; picture : timeline space 5 : 4 → 4 : 5. If the user meant something else (for example only the timeline, or bigger preview) it needs a reply. Not phone-tested.
+
+## TE-80 (part 4): honest controls in the Concat editor (2026-11-30)
+Review of the v10 Concat layout found controls that look real but do nothing in the exported video:
+- The "1080P ⌄" chip cycled 1080P / 4K / 720P but nothing read it (the real output size is chosen on the Export screen: 720 or 1080, there is no 4K). Removed.
+- The warning triangle next to Add media had no tap: it now lists the checks.
+- Aspect, Background (kept only in screen state), Opacity, Animation, Mask (stored as parameters nobody reads), and Effects / Filters / Transitions (`concatId`, preview only) now show an orange line "can be chosen but not in the exported video yet". The tabs stay as the user wanted the layout.
+Still open: render support for those tabs (the real work), Opacity slider not tied to the selected effect, stickers / overlay tabs not reviewed. Not phone-tested.

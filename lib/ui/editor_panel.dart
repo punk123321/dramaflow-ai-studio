@@ -436,7 +436,6 @@ class _EditorPanelState extends State<EditorPanel> {
 
   String _toolGroup = 'text';
   String? _concatTab; // 'edit' | 'audio' | 'text' | 'stickers' | 'overlay' | 'effects'
-  String _exportRes = '1080P';
   String _canvasAspect = '9:16';
   int _canvasBgColor = 0xFF000000;
   double _clipOpacity = 1.0;
@@ -1152,31 +1151,6 @@ class _EditorPanelState extends State<EditorPanel> {
                     style: const TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w700),
                   ),
                 ),
-                InkWell(
-                  borderRadius: BorderRadius.circular(10),
-                  onTap: () {
-                    setState(() {
-                      _exportRes = _exportRes == '1080P' ? '4K' : (_exportRes == '4K' ? '720P' : '1080P');
-                    });
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF17191C),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: Colors.white12),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(_exportRes, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
-                        const SizedBox(width: 2),
-                        const Icon(Icons.keyboard_arrow_down_rounded, color: Colors.white70, size: 16),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
                 ElevatedButton(
                   onPressed: widget.onExport ?? _markDone,
                   style: ElevatedButton.styleFrom(
@@ -1341,7 +1315,30 @@ class _EditorPanelState extends State<EditorPanel> {
                           ),
                           const Spacer(),
                           if (issues.isNotEmpty)
-                            const Icon(Icons.warning_amber_rounded, color: DfColors.warn, size: 18),
+                            IconButton(
+                              tooltip: 'စစ်ဆေးချက် ${issues.length} ခု',
+                              visualDensity: VisualDensity.compact,
+                              icon: const Icon(Icons.warning_amber_rounded, color: DfColors.warn, size: 22),
+                              onPressed: () => showDialog<void>(
+                                context: context,
+                                builder: (ctx) => AlertDialog(
+                                  title: const Text('စစ်ဆေးချက်'),
+                                  content: SingleChildScrollView(
+                                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                                      for (final i in issues)
+                                        Padding(
+                                          padding: const EdgeInsets.only(bottom: 6),
+                                          child: Text(
+                                            '${i.severity == Severity.error ? '✗' : '⚠'} ${i.message}',
+                                            style: TextStyle(fontSize: 13, color: i.severity == Severity.error ? DfColors.danger : DfColors.warn),
+                                          ),
+                                        ),
+                                    ]),
+                                  ),
+                                  actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('ပိတ်')) ],
+                                ),
+                              ),
+                            ),
                         ],
                       ),
                     ),
@@ -1696,7 +1693,24 @@ class _EditorPanelState extends State<EditorPanel> {
     );
   }
 
+  /// Tabs whose choices are shown (and kept in the project) but that the export does not draw yet.
+  static const _notInExport = {'effects', 'filters', 'transitions', 'aspect', 'background', 'opacity', 'animation', 'mask'};
+
   Widget _buildConcatDrawerBody(List<SrtEntry> remapped) {
+    final body = _concatDrawerInner(remapped);
+    if (!_notInExport.contains(_concatTab)) return body;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(color: DfColors.warn.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(8)),
+        child: const Text('ဒါကို ရွေးလို့ရပေမဲ့ export လုပ်တဲ့ ဗီဒီယိုထဲ မပါသေးပါဘူး (အလုပ်ဆက်နေဆဲ)။', style: TextStyle(color: DfColors.warn, fontSize: 11.5)),
+      ),
+      body,
+    ]);
+  }
+
+  Widget _concatDrawerInner(List<SrtEntry> remapped) {
     final sel = _selected;
     final mg = TransformTool.motionGraphics;
 
