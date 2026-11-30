@@ -990,3 +990,6 @@ User: no more big "stage boxes" in the editor; do effects calmly in the timeline
 - Text / Captions tabs: subtitle size slider (0.03–0.09, the same range as Stage 4) and bottom / top.
 - `lib/core/te_motion_sliders.dart`: which sliders each kind gets and their ranges = the limits `motionFromParams` accepts. Side finding: the old on-picture box could write `size` 0.02, below the export's minimum 0.03, so the export silently dropped that effect; the sliders cannot do that. Test `te_motion_sliders_test.dart` checks every slider's min / middle / max against `motionFromParams`.
 Not done: effects (Beat Pulse, filters, transitions...) still preview-only in the export; Stage 4 list layout unchanged; position of subtitles is only top / bottom (the model has no free position). Not phone-tested.
+
+## TE-80 (part 2): Stage 4 too (2026-11-30)
+The old list layout (Workflow Stage 4) also loses the box on the picture; a selected motion graphic gets the same thin slider strip above its full editor there. `TePreviewOverlay` is no longer used anywhere (the file stays, unused). Not phone-tested.
