@@ -41,7 +41,7 @@ class Pure(unittest.TestCase):
         for k, v in cases.items():
             self.assertTrue(rc.unsupported(job(**{k: v})), k)
         for piece in ({"s": 0, "e": 1000, "f": 1}, {"s": 0, "e": 1000, "c": [1, 0.5, 0.5]}, {"s": 0, "e": 1000, "z": 1},
-                      {"s": 0, "e": 1000, "l": [0, 0]}, {"s": 0, "e": 1000, "sp": 9.0}):
+                      {"s": 0, "e": 1000, "l": [0, 0]}, {"s": 0, "e": 1000, "sp": 9.0}, {"s": 0, "e": 1000, "af": ["echo", 0.5]}):
             self.assertTrue(rc.unsupported(job(pieces=[piece])), piece)
 
     def test_pieces_must_be_in_order_and_not_overlap(self):

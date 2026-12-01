@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'audio_fx.dart';
 import 'segments.dart';
 import 'srt.dart';
 
@@ -118,7 +119,7 @@ const double minBlur = 0.5;
 const double maxBlur = 50;
 
 class VideoPiece {
-  const VideoPiece(this.startMs, this.endMs, [this.zoom = ZoomMode.none, this.crop, this.freeze = false, this.look, this.speed = 1.0, this.blur, this.flipH = false, this.flipV = false]);
+  const VideoPiece(this.startMs, this.endMs, [this.zoom = ZoomMode.none, this.crop, this.freeze = false, this.look, this.speed = 1.0, this.blur, this.flipH = false, this.flipV = false, this.audioFx]);
 
   /// A still frame of the original at [atMs], held for [holdMs]. Only the
   /// render step creates these (from approved Freeze Frame operations); they
@@ -133,7 +134,8 @@ class VideoPiece {
         speed = 1.0,
         blur = blurStrength,
         flipH = flipHorizontal,
-        flipV = flipVertical;
+        flipV = flipVertical,
+        audioFx = null;
 
   /// Range inside the ORIGINAL video.
   final int startMs;
@@ -160,16 +162,20 @@ class VideoPiece {
   final bool flipH;
   final bool flipV;
 
+  /// A sound effect (bass, echo, pitch ...) on this piece's own sound, from approved Audio FX operations. Render-only.
+  final AudioFx? audioFx;
+
   /// How long the piece lasts on the OUTPUT timeline.
   int get lengthMs => freeze ? endMs - startMs : ((endMs - startMs) / speed).round();
 
-  VideoPiece withRange(int s, int e) => VideoPiece(s, e, zoom, crop, freeze, look, speed, blur, flipH, flipV);
-  VideoPiece withZoom(ZoomMode z) => VideoPiece(startMs, endMs, z, crop, freeze, look, speed, blur, flipH, flipV);
-  VideoPiece withCrop(CropFrame? c) => VideoPiece(startMs, endMs, zoom, c, freeze, look, speed, blur, flipH, flipV);
-  VideoPiece withLook(LookAdjust? l) => VideoPiece(startMs, endMs, zoom, crop, freeze, l, speed, blur, flipH, flipV);
-  VideoPiece withSpeed(double s) => VideoPiece(startMs, endMs, zoom, crop, freeze, look, s, blur, flipH, flipV);
-  VideoPiece withBlur(double? b) => VideoPiece(startMs, endMs, zoom, crop, freeze, look, speed, b, flipH, flipV);
-  VideoPiece withFlip(bool h, bool v) => VideoPiece(startMs, endMs, zoom, crop, freeze, look, speed, blur, h, v);
+  VideoPiece withRange(int s, int e) => VideoPiece(s, e, zoom, crop, freeze, look, speed, blur, flipH, flipV, audioFx);
+  VideoPiece withZoom(ZoomMode z) => VideoPiece(startMs, endMs, z, crop, freeze, look, speed, blur, flipH, flipV, audioFx);
+  VideoPiece withCrop(CropFrame? c) => VideoPiece(startMs, endMs, zoom, c, freeze, look, speed, blur, flipH, flipV, audioFx);
+  VideoPiece withLook(LookAdjust? l) => VideoPiece(startMs, endMs, zoom, crop, freeze, l, speed, blur, flipH, flipV, audioFx);
+  VideoPiece withSpeed(double s) => VideoPiece(startMs, endMs, zoom, crop, freeze, look, s, blur, flipH, flipV, audioFx);
+  VideoPiece withBlur(double? b) => VideoPiece(startMs, endMs, zoom, crop, freeze, look, speed, b, flipH, flipV, audioFx);
+  VideoPiece withAudioFx(AudioFx? a) => VideoPiece(startMs, endMs, zoom, crop, freeze, look, speed, blur, flipH, flipV, a);
+  VideoPiece withFlip(bool h, bool v) => VideoPiece(startMs, endMs, zoom, crop, freeze, look, speed, blur, h, v, audioFx);
 
   @override
   bool operator ==(Object other) =>
@@ -183,10 +189,11 @@ class VideoPiece {
       other.speed == speed &&
       other.blur == blur &&
       other.flipH == flipH &&
-      other.flipV == flipV;
+      other.flipV == flipV &&
+      other.audioFx == audioFx;
 
   @override
-  int get hashCode => Object.hash(startMs, endMs, zoom, crop, freeze, look, speed, blur, flipH, flipV);
+  int get hashCode => Object.hash(startMs, endMs, zoom, crop, freeze, look, speed, blur, flipH, flipV, audioFx);
 
   Map<String, Object?> toJson() => {
         's': startMs,
@@ -199,6 +206,7 @@ class VideoPiece {
         if (blur != null) 'bl': blur,
         if (flipH) 'fh': 1,
         if (flipV) 'fv': 1,
+        if (audioFx != null) 'af': audioFx!.toJson(),
       };
   static VideoPiece fromJson(Map<String, Object?> m) {
     final z = (m['z'] as int?) ?? 0;
@@ -213,6 +221,7 @@ class VideoPiece {
       m['bl'] is num && (m['bl'] as num).isFinite && (m['bl'] as num) >= minBlur && (m['bl'] as num) <= maxBlur ? (m['bl'] as num).toDouble() : null,
       m['fh'] == 1,
       m['fv'] == 1,
+      AudioFx.fromJson(m['af']),
     );
   }
 }

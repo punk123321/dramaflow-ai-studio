@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/concat_export_map.dart' show isAudioFxOp;
 import '../core/te_frames.dart';
 import '../core/theme.dart';
 import '../core/transformative_plan.dart';
@@ -229,6 +230,9 @@ class _TeInlineEditorState extends State<TeInlineEditor> {
       case TransformTool.freezeFrame:
         return [_slider('ရပ်မယ့်စက္ကန့်', 'hold', 3.0, 0.5, 15.0)];
       case TransformTool.motionGraphics:
+        if (isAudioFxOp(_op)) {
+          return [const Text('အသံ effect — ဒီအချိန်ပိုင်းက မူရင်းအသံကို ပြောင်းမယ် (export မှာပဲ ကြားရ)။ အားကို အပေါ်က slider နဲ့ ညှိပါ။', style: TextStyle(fontSize: 12.5, color: DfColors.muted))];
+        }
         final k = _op.params['kind'] is String ? _op.params['kind'] as String : 'label';
         final shape = k == 'box' || k == 'circle' || k == 'spot' || k == 'blurBox';
         Widget flag(String label, String key, {bool defaultOn = false}) => SwitchListTile(

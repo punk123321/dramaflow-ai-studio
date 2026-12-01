@@ -125,8 +125,9 @@ void main() {
           }.contains(t.id))) {
         expect(concatExportPlan(t.id, t.kind, 50), isNull, reason: t.id);
       }
+      // Audio FX are mapped now (see audio_fx_test.dart); only Normalize Loudness is not.
       for (final a in ConcatEffectsCatalogue.audio) {
-        expect(concatExportPlan(a.id, a.kind, 50), isNull, reason: a.id);
+        expect(concatExportPlan(a.id, a.kind, 50) == null, a.id == 'concat.loudness', reason: a.id);
       }
     });
 

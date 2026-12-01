@@ -7,6 +7,7 @@
 /// preview only. These are approximations of the look, not copies of Concat's own filters. Plain Dart.
 library;
 
+import 'audio_fx.dart';
 import 'transformative_plan.dart';
 
 /// What to write into the project: the tool and its parameters.
@@ -185,6 +186,28 @@ ConcatExportPlan? concatExportPlan(String id, String kind, double pct) {
       spanMs: (minTransitionMs + mag * (maxTransitionMs - minTransitionMs)).round(),
     );
   }
+  if (kind == 'audio') {
+    final fx = audioFxIdFor(id);
+    if (fx == null) return null;
+    return ConcatExportPlan(
+      TransformTool.motionGraphics,
+      {
+        'kind': 'tint',
+        'x': 0.5,
+        'y': 0.5,
+        'size': 0.2,
+        'color': 0xFF000000,
+        'concatId': id,
+        'concatKind': kind,
+        'intensity': pct.round(),
+        // The picture is untouched: only the sound of the covered pieces changes. `previewOnly` keeps it out of the picture preview.
+        'previewOnly': true,
+        'audioFx': fx,
+        'amount': _r(signed),
+      },
+      partial: audioFxPartial.contains(fx),
+    );
+  }
   if (kind != 'effect') return null;
 
   final moving = _movingEffects[id];
@@ -263,4 +286,7 @@ Map<String, Object?> concatPreviewOnlyParams(String id, String kind, double pct)
     };
 
 /// Is this operation one of those preview-only placeholders?
-bool isPreviewOnlyOp(TransformOp op) => op.params['previewOnly'] == true;
+bool isPreviewOnlyOp(TransformOp op) => op.params['previewOnly'] == true && !isAudioFxOp(op);
+
+/// A sound-effect operation: it has no picture of its own (the editor draws nothing for it) and changes the sound only in the export.
+bool isAudioFxOp(TransformOp op) => op.params['audioFx'] is String;

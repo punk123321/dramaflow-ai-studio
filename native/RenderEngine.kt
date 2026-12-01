@@ -428,6 +428,11 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
             val audioFx = ArrayList<AudioProcessor>()
             if (origVol > 0f) {
                 if (pieceSpeed != 1f) audioFx.add(androidx.media3.common.audio.SpeedChangingAudioProcessor(constantSpeed(pieceSpeed)))
+                // Sound effect of this piece (Audio FX tab): pitch shift and/or a filter chain on the original sound.
+                val af = p.optJSONArray("af")
+                if (af != null && af.length() == 2) {
+                    audioFx.addAll(AudioFx.processors(af.getString(0), af.getDouble(1)))
+                }
                 audioFx.add(volume(origVol))
             }
             val zoom = p.optInt("z", 0)

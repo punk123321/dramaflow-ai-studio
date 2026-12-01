@@ -165,7 +165,10 @@ class _EditorPanelState extends State<EditorPanel> {
       return;
     }
     // Reuse the selected clip when it is the same kind of operation (a motion graphic only when it came from this bar).
-    final reuse = sel != null && sel.tool == plan.tool && (plan.tool != TransformTool.motionGraphics || sel.params['concatId'] != null);
+    final reuse = sel != null &&
+        sel.tool == plan.tool &&
+        (plan.tool != TransformTool.motionGraphics || sel.params['concatId'] != null) &&
+        isAudioFxOp(sel) == (plan.params['audioFx'] is String);
     if (reuse) {
       final merged = {...sel.params, ...plan.params}..remove('previewOnly');
       _changeOp(_withSpan(sel.copyWith(params: merged), plan.spanMs), true);
@@ -1754,9 +1757,10 @@ class _EditorPanelState extends State<EditorPanel> {
 
   Widget _buildConcatDrawerBody(List<SrtEntry> remapped) {
     final body = _concatDrawerInner(remapped);
-    if (_concatTab == 'effects' || _concatTab == 'filters' || _concatTab == 'transitions') {
+    if (_concatTab == 'effects' || _concatTab == 'filters' || _concatTab == 'transitions' || _concatTab == 'audio') {
       final sel = _selected;
       final only = sel != null && isPreviewOnlyOp(sel);
+      final audioOp = sel != null && isAudioFxOp(sel);
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Container(
           margin: const EdgeInsets.only(bottom: 8),
@@ -1765,7 +1769,11 @@ class _EditorPanelState extends State<EditorPanel> {
           child: Text(
             only
                 ? 'ရွေးထားတဲ့ effect က preview မှာပဲ ပေါ်မယ်၊ export လုပ်တဲ့ ဗီဒီယိုထဲ မပါသေးပါဘူး။'
-                : (_concatTab == 'transitions'
+                : audioOp
+                    ? 'အသံ effect က export လုပ်တဲ့ ဗီဒီယိုထဲမှာပဲ ပါမယ်၊ editor ထဲမှာ မကြားရပါဘူး (preview မှာ အသံ မပြောင်းပါ)။'
+                    : _concatTab == 'audio'
+                        ? 'Audio FX ၂၄ ခု က export ထဲ ပါမယ် (Normalize Loudness မပါသေးပါ)။ ဘယ်အပိုင်းမှာ ထည့်မလဲ ဗီဒီယိုအပိုင်းကို timeline မှာ ရွေးပြီး ရွေးပါ၊ ဖုန်းပေါ်မှာ ကိုယ်တိုင် နားထောင်ပြီး စစ်ပါ။'
+                        : (_concatTab == 'transitions'
                     ? 'Fade to Black / White၊ Flash၊ Film Burn၊ Light Leak Flash၊ Light Leak (၆ ခု) က export ထဲ ပါမယ် (ဖြတ်တဲ့နေရာမှာ အရောင်ထဲ ဝင်ပြီး ပြန်ထွက်တာ၊ strength နဲ့ အရှည်ညှိ)။ ကျန်တဲ့ (👁) Dissolve၊ Wipe၊ Push၊ Spin စတာတွေက shot နှစ်ခု တစ်ပြိုင်နက် လိုလို့ preview ပဲ။'
                     : 'အပေါ်မှာ 👁 မပါတဲ့ ဟာတွေက export ထဲ ပါမယ် (Filter အားလုံး၊ Mirror၊ Gaussian Blur၊ Contrast၊ Exposure၊ Saturation၊ White Balance၊ Vignette၊ Shake၊ Impact၊ Zoom Pulse၊ Glitch၊ Flash၊ Flicker၊ Strobe စသည်)။ 👁 ပါတာတွေက preview ပဲ။ Concat ရဲ့ မူရင်းနဲ့ အတိအကျ မတူဘဲ ခန့်မှန်းထားတဲ့ look/လှုပ်ရှားမှုပါ။'),
             style: TextStyle(color: only ? DfColors.warn : Colors.white60, fontSize: 11.5),
@@ -1775,6 +1783,26 @@ class _EditorPanelState extends State<EditorPanel> {
       ]);
     }
     return body;
+  }
+
+  Widget _concatBar(String initTab) {
+    return TeConcatEffectsBar(
+      selectedOp: _selected,
+      initialTab: initTab,
+      onApplyPreset: _applyConcat,
+      onIntensityChanged: (op, pct, save) {
+        final id = op.params['concatId'];
+        final kind = (op.params['concatKind'] as String?) ?? 'effect';
+        if (id is String) {
+          final plan = concatExportPlan(id, kind, pct);
+          if (plan != null && plan.tool == op.tool) {
+            _changeOp(_withSpan(op.copyWith(params: {...op.params, ...plan.params}), plan.spanMs), save);
+            return;
+          }
+        }
+        _changeOp(op.copyWith(params: {...op.params, 'intensity': pct.round()}), save);
+      },
+    );
   }
 
   Widget _concatDrawerInner(List<SrtEntry> remapped) {
@@ -1788,23 +1816,7 @@ class _EditorPanelState extends State<EditorPanel> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TeConcatEffectsBar(
-            selectedOp: sel,
-            initialTab: initTab,
-            onApplyPreset: _applyConcat,
-            onIntensityChanged: (op, pct, save) {
-              final id = op.params['concatId'];
-              final kind = (op.params['concatKind'] as String?) ?? 'effect';
-              if (id is String) {
-                final plan = concatExportPlan(id, kind, pct);
-                if (plan != null && plan.tool == op.tool) {
-                  _changeOp(_withSpan(op.copyWith(params: {...op.params, ...plan.params}), plan.spanMs), save);
-                  return;
-                }
-              }
-              _changeOp(op.copyWith(params: {...op.params, 'intensity': pct.round()}), save);
-            },
-          ),
+          _concatBar(initTab),
         ],
       );
     }
@@ -2060,6 +2072,10 @@ class _EditorPanelState extends State<EditorPanel> {
             _slider('Music', _tl.music!.volume, (v) => _set(_tl.copyWith(music: _tl.music!.copyWith(volume: v)))),
           ],
           for (var i = 0; i < _tl.voices.length; i++) _voiceRow(i),
+          const SizedBox(height: 10),
+          const Text('Audio FX — ရွေးထားတဲ့ ဗီဒီယိုအပိုင်း (အချိန်ပိုင်း) ရဲ့ မူရင်းအသံကို ပြောင်းမယ်', style: TextStyle(fontSize: 12, color: Colors.white70)),
+          const SizedBox(height: 6),
+          _concatBar('Audio FX'),
         ],
       );
     }
@@ -2125,7 +2141,7 @@ class _EditorPanelState extends State<EditorPanel> {
     }
 
     // Default when an effect is selected directly on the timeline
-    if (sel != null && sel.tool == TransformTool.motionGraphics && motionSlidersFor(sel.params).isNotEmpty) {
+    if (sel != null && sel.tool == TransformTool.motionGraphics && !isAudioFxOp(sel) && motionSlidersFor(sel.params).isNotEmpty) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

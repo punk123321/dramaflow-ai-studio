@@ -1,4 +1,4 @@
-import 'concat_export_map.dart' show isPreviewOnlyOp;
+import 'concat_export_map.dart' show isAudioFxOp, isPreviewOnlyOp;
 import 'te_compile.dart';
 import 'timeline.dart';
 import 'transformative_plan.dart';
@@ -102,7 +102,7 @@ List<PreviewMotion> previewMotions(List<TransformOp> ops, int posMs) {
   final out = <PreviewMotion>[];
   for (final o in opsAt(ops, posMs)) {
     if (o.tool != TransformTool.motionGraphics && o.tool != TransformTool.pictureInPicture) continue;
-    if (isPreviewOnlyOp(o)) continue; // drawn by the effect preview, never by the export
+    if (isAudioFxOp(o) || isPreviewOnlyOp(o)) continue; // drawn by the effect preview, never by the export
     final m = motionFromParams(o.params);
     if (m != null) out.add(PreviewMotion(o.id, m, proposed: o.status == OpStatus.proposed, startMs: o.startMs, endMs: o.endMs));
   }

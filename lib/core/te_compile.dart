@@ -1,4 +1,5 @@
-import 'concat_export_map.dart' show isPreviewOnlyOp;
+import 'audio_fx.dart';
+import 'concat_export_map.dart' show isAudioFxOp, isPreviewOnlyOp;
 import 'te_frames.dart';
 import 'te_camera.dart';
 import 'te_mask.dart';
@@ -488,6 +489,8 @@ CompileResult compileOps(List<VideoPiece> pieces, List<TransformOp> ops) {
       notes.add('${op.params['concatId'] ?? name} — editor preview မှာပဲ ကြည့်လို့ရတယ်၊ export ထဲ မပါသေးလို့ ချန်ထားတယ်');
     } else if (!op.valid) {
       notes.add('$name — အချိန် မမှန်လို့ ချန်ထားတယ်');
+    } else if (isAudioFxOp(op)) {
+      crops.add(op);
     } else if (op.tool == TransformTool.cropReframe ||
         op.tool == TransformTool.colorGrade ||
         op.tool == TransformTool.blur ||
@@ -542,16 +545,20 @@ CompileResult compileOps(List<VideoPiece> pieces, List<TransformOp> ops) {
 
   for (final op in crops) {
     final name = op.tool.title;
-    final isLook = op.tool == TransformTool.colorGrade;
-    final isBlur = op.tool == TransformTool.blur;
-    final isFlip = op.tool == TransformTool.mirrorFlip;
-    final isCrop = !isLook && !isBlur && !isFlip;
+    final isAudio = isAudioFxOp(op);
+    final isLook = !isAudio && op.tool == TransformTool.colorGrade;
+    final isBlur = !isAudio && op.tool == TransformTool.blur;
+    final isFlip = !isAudio && op.tool == TransformTool.mirrorFlip;
+    final isCrop = !isLook && !isBlur && !isFlip && !isAudio;
     final crop = isCrop ? cropFromParams(op.params) : null;
+    final audio = isAudio ? audioFxFromParams(op.params) : null;
     final look = isLook ? lookFromParams(op.params) : null;
     final blur = isBlur ? blurFromParams(op.params) : null;
     final flip = isFlip ? flipFromParams(op.params) : null;
-    if (isCrop ? crop == null : isLook ? look == null : isBlur ? blur == null : flip == null) {
-      notes.add(isLook
+    if (isAudio ? audio == null : isCrop ? crop == null : isLook ? look == null : isBlur ? blur == null : flip == null) {
+      notes.add(isAudio
+          ? '${op.params['concatId'] ?? name} — အသံ effect တန်ဖိုး မမှန်လို့ ချန်ထားတယ်'
+          : isLook
           ? '$name — အလင်း/contrast တန်ဖိုး မမှန်ပါ (သို့) ၀ ဖြစ်နေလို့ ချန်ထားတယ်'
           : isBlur
               ? '$name — Blur strength ($minBlur–$maxBlur) မမှန်လို့ ချန်ထားတယ်'
@@ -560,7 +567,9 @@ CompileResult compileOps(List<VideoPiece> pieces, List<TransformOp> ops) {
                   : '$name — zoom/နေရာ တန်ဖိုး မမှန်လို့ ချန်ထားတယ်');
       continue;
     }
-    VideoPiece mark(VideoPiece p) => isLook
+    VideoPiece mark(VideoPiece p) => isAudio
+        ? p.withAudioFx(audio)
+        : isLook
         ? p.withLook(look)
         : isBlur
             ? p.withBlur(blur)

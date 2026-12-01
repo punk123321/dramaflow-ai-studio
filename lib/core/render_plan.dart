@@ -276,6 +276,7 @@ Map<String, Object?> buildRenderJob({
           if (p.blur != null) 'bl': p.blur,
           if (p.flipH) 'fh': 1,
           if (p.flipV) 'fv': 1,
+          if (p.audioFx != null) 'af': p.audioFx!.toJson(),
         }
     ],
     'aspect': aspect,

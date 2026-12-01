@@ -47,6 +47,8 @@ def unsupported(job: dict) -> List[str]:
         why.append("Zoom in / out")
     if any(p.get("l") for p in pieces):
         why.append("Filter (အရောင်)")
+    if any(p.get("af") for p in pieces):
+        why.append("Audio FX (အသံ effect)")
     if any(not (0.25 <= _num(p.get("sp", 1.0), 1.0) <= 4.0) for p in pieces):
         why.append("Speed ၀.၂၅–၄ အပြင်ဘက်")
     if any(lane for lane in (job.get("voiceLanes") or [])):
