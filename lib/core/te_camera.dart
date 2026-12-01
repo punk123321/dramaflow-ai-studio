@@ -12,10 +12,18 @@ import 'dart:math' as math;
 const cameraFx = {'shake', 'beat', 'impact', 'pulse', 'push', 'glitch'};
 
 /// Light effects.
-const lightFx = {'flash', 'flicker', 'strobe', 'beatlight', 'bloom', 'leak'};
+const lightFx = {'flash', 'flicker', 'strobe', 'beatlight', 'bloom', 'leak', 'glow', 'halation', 'corona'};
+
+/// Texture effects (a grainy, scan-lined or dotted layer over the picture; the export draws them, the editor preview does not).
+const textureFx = {'grain', 'oldfilm', 'vhs', 'halftone', 'flare'};
 
 /// Colour of a light effect (ARGB).
-int lightColor(String fx) => fx == 'leak' ? 0xFFFF9800 : 0xFFFFFFFF;
+int lightColor(String fx) => switch (fx) {
+      'leak' => 0xFFFF9800,
+      'halation' => 0xFFFF6A3D,
+      'corona' => 0xFFFFD27F,
+      _ => 0xFFFFFFFF,
+    };
 
 /// Where the picture is: [dx], [dy] move it (share of the frame width / height, right and down are +), [scale] zooms it.
 class CamPose {
@@ -83,6 +91,12 @@ double lightAlpha(String fx, double a, int tMs, int spanMs) {
       v = a * 0.25 * (0.5 - 0.5 * math.cos(math.pi * t));
     case 'leak':
       v = a * 0.35 * (0.5 + 0.5 * math.sin(2 * math.pi * 0.3 * t));
+    case 'glow':
+      v = a * 0.22;
+    case 'halation':
+      v = a * 0.2;
+    case 'corona':
+      v = a * 0.25 * (0.85 + 0.15 * math.sin(2 * math.pi * 0.5 * t));
     default:
       v = 0;
   }

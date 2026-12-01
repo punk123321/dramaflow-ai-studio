@@ -398,7 +398,7 @@ class _EditorPanelState extends State<EditorPanel> {
           'bars' => {'kind': 'bars', 'x': 0.5, 'y': 0.5, 'size': 0.1, 'color': 0xFF000000},
           'blurbox' => {'kind': 'blurBox', 'x': 0.5, 'y': 0.5, 'size': 0.3, 'ar': 0.5, 'strength': 30.0, 'color': 0xFFFFFFFF},
           'shade' => {'kind': 'shade', 'x': 0.5, 'y': 0.5, 'size': 0.4, 'color': 0xFF000000, 'top': false},
-          'camera' || 'light' => {'kind': kind, 'x': 0.5, 'y': 0.5, 'size': 0.4, 'color': 0xFFFFFFFF},
+          'camera' || 'light' || 'texture' => {'kind': kind, 'x': 0.5, 'y': 0.5, 'size': 0.4, 'color': 0xFFFFFFFF},
           'sticker' => {'kind': 'label', 'x': 0.5, 'y': 0.5, 'size': 0.12, 'color': 0xFFFFFFFF, 'text': text, 'bg': false},
           _ => {'kind': 'label', 'x': 0.5, 'y': 0.15, 'size': 0.06, 'color': 0xFFFFEB3B, 'text': 'စာသား', 'bg': true},
         };
@@ -431,7 +431,7 @@ class _EditorPanelState extends State<EditorPanel> {
     _setPlan(_plan.copyWith(ops: [..._plan.ops, op]));
   }
 
-  static const _wholeVideo = {'frame', 'vignette', 'tint', 'bars', 'shade'};
+  static const _wholeVideo = {'frame', 'vignette', 'tint', 'bars', 'shade', 'texture'};
 
   /// Gallery of ready-made frames: tap one to put it on the whole video.
   Future<void> _frames() async {
@@ -1761,6 +1761,7 @@ class _EditorPanelState extends State<EditorPanel> {
       final sel = _selected;
       final only = sel != null && isPreviewOnlyOp(sel);
       final audioOp = sel != null && isAudioFxOp(sel);
+      final textureOp = sel != null && sel.tool == TransformTool.motionGraphics && sel.params['kind'] == 'texture';
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Container(
           margin: const EdgeInsets.only(bottom: 8),
@@ -1769,6 +1770,8 @@ class _EditorPanelState extends State<EditorPanel> {
           child: Text(
             only
                 ? 'ရွေးထားတဲ့ effect က preview မှာပဲ ပေါ်မယ်၊ export လုပ်တဲ့ ဗီဒီယိုထဲ မပါသေးပါဘူး။'
+                : textureOp
+                    ? 'ဒီ texture (grain / film / VHS / dots / flare) က export လုပ်တဲ့ ဗီဒီယိုထဲမှာပဲ ပေါ်မယ်၊ editor preview မှာ မပေါ်ပါဘူး။ ပုံစံကို မူရင်းနဲ့ အတိအကျ မတူဘဲ ပုံပေါ်မှာ ခင်းထားတဲ့ layer ပါ။'
                 : audioOp
                     ? 'အသံ effect က export လုပ်တဲ့ ဗီဒီယိုထဲမှာပဲ ပါမယ်၊ editor ထဲမှာ မကြားရပါဘူး (preview မှာ အသံ မပြောင်းပါ)။'
                     : _concatTab == 'audio'
@@ -2497,6 +2500,8 @@ class _EditorPanelState extends State<EditorPanel> {
         );
       case MotionKind.camera:
         return const SizedBox.shrink(); // moves the picture itself (see _withCamera)
+      case MotionKind.texture:
+        return const SizedBox.shrink(); // grain / scan lines / dots are drawn by the export only
       case MotionKind.light:
         final la = lightAlpha(m.fx, m.size, _posMs - pm.startMs, pm.endMs - pm.startMs);
         return Positioned.fill(child: IgnorePointer(child: ColoredBox(color: Color(lightColor(m.fx)).withValues(alpha: la))));

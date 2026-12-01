@@ -112,7 +112,7 @@ void main() {
     });
 
     test('shake, glitch, transitions and audio effects have no export tool yet', () {
-      for (final id in ['concat.film-grain', 'concat.fisheye', 'concat.halftone', 'concat.pixelate', 'concat.kaleidoscope']) {
+      for (final id in ['concat.fisheye', 'concat.chroma-key', 'concat.pixelate', 'concat.kaleidoscope', 'concat.chromatic-aberration', 'concat.posterize', 'concat.sharpen']) {
         expect(concatExportPlan(id, 'effect', 50), isNull, reason: id);
       }
       for (final t in ConcatEffectsCatalogue.transitions.where((t) => !const {

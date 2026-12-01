@@ -149,7 +149,7 @@ void main() {
     });
 
     test('catalogue effects with no export tool are still marked preview only', () {
-      expect(concatExportable('concat.film-grain', 'effect'), isFalse);
+      expect(concatExportable('concat.pixelate', 'effect'), isFalse);
       expect(concatExportable('concat.fisheye', 'effect'), isFalse);
     });
   });

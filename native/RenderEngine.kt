@@ -9,6 +9,8 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.text.Layout
 import android.text.StaticLayout
@@ -634,6 +636,12 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
                     cameras.add(CamItem(m.optString("fx"), m.getDouble("size").toFloat(), startMs, endMs))
                     continue
                 }
+                if (kindName == "texture") {
+                    // Grain / old film / VHS / halftone / lens flare: a full-frame pattern drawn over the picture.
+                    val frames = textureFrames(m.optString("fx"), m.getDouble("size").toFloat(), outW, outH)
+                    overlays.add(TextureOverlay(frames, fullBlank, startMs, endMs, m.optDouble("a", 1.0).toFloat().coerceIn(0f, 1f)))
+                    continue
+                }
                 if (kindName == "light") {
                     val fxName = m.optString("fx")
                     val layer = solidBitmap(outW, outH, m.getLong("color").toInt())
@@ -981,6 +989,9 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
             "beatlight" -> a * 0.5 * beatEnv(t)
             "bloom" -> a * 0.25 * (0.5 - 0.5 * Math.cos(Math.PI * t))
             "leak" -> a * 0.35 * (0.5 + 0.5 * Math.sin(2 * Math.PI * 0.3 * t))
+            "glow" -> a * 0.22
+            "halation" -> a * 0.2
+            "corona" -> a * 0.25 * (0.85 + 0.15 * Math.sin(2 * Math.PI * 0.5 * t))
             else -> 0.0
         }
         return v.coerceIn(0.0, 1.0).toFloat()
@@ -1251,6 +1262,137 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
             else -> {
                 val r = android.graphics.RectF(cx - hw / 2f, cy - hh / 2f, cx + hw / 2f, cy + hh / 2f)
                 if (oval) c.drawOval(r, clear) else c.drawRoundRect(r, hw * 0.08f, hw * 0.08f, clear)
+            }
+        }
+        return bmp
+    }
+
+    /** A number 0..0x7fffffff that only depends on [n] (same on every run). */
+    private fun hashInt(n: Int): Int {
+        var h = n * -1640531535
+        h = h xor (h ushr 15)
+        h *= 739982445
+        h = h xor (h ushr 12)
+        h *= -1640531535
+        h = h xor (h ushr 16)
+        return h and 0x7fffffff
+    }
+
+    /** The pictures a texture effect cycles through (grain, old film and VHS change every frame; the others stay still). */
+    private fun textureFrames(fx: String, strength: Float, w: Int, h: Int): List<Bitmap> {
+        val n = when (fx) {
+            "grain", "oldfilm", "vhs" -> 4
+            else -> 1
+        }
+        val s = strength.coerceIn(0.03f, 0.95f)
+        return List(n) { v -> textureBitmap(fx, s, w, h, v) }
+    }
+
+    private fun textureBitmap(fx: String, s: Float, w: Int, h: Int, variant: Int): Bitmap {
+        val px = IntArray(w * h)
+        val cell = maxOf(1, w / 540)
+        val cols = w / cell + 1
+        when (fx) {
+            "grain", "oldfilm" -> {
+                val old = fx == "oldfilm"
+                val grainA = ((if (old) s * 0.28f else s * 0.45f) * 255f).toInt().coerceIn(0, 255)
+                val cx = w / 2f
+                val cy = h / 2f
+                val rmax = Math.hypot(cx.toDouble(), cy.toDouble()).toFloat()
+                for (y in 0 until h) {
+                    for (x in 0 until w) {
+                        val g = hashInt((y / cell) * cols + (x / cell) + variant * 1000003) and 0xFF
+                        var a = grainA
+                        var c = (g shl 16) or (g shl 8) or g
+                        if (old) {
+                            val d = Math.hypot((x - cx).toDouble(), (y - cy).toDouble()).toFloat() / rmax
+                            val v = ((d - 0.5f) / 0.5f).coerceIn(0f, 1f)
+                            val va = (v * v * s * 0.85f * 255f).toInt()
+                            if (va > a) {
+                                a = va
+                                c = 0
+                            }
+                        }
+                        px[y * w + x] = (a shl 24) or c
+                    }
+                }
+            }
+            "vhs" -> {
+                val line = maxOf(2, h / 270)
+                val bandTop = (hashInt(variant * 7919 + 13) % 1000) / 1000f * h * 0.8f
+                val bandH = h * 0.05f
+                for (y in 0 until h) {
+                    val dark = ((y / line) % 2 == 0)
+                    val inBand = y >= bandTop && y < bandTop + bandH
+                    for (x in 0 until w) {
+                        if (inBand) {
+                            val g = hashInt(y * 4099 + x / cell + variant * 31) and 0xFF
+                            val a = ((0.25f + s * 0.45f) * 255f * (g / 255f)).toInt().coerceIn(0, 255)
+                            px[y * w + x] = (a shl 24) or 0xFFFFFF
+                        } else if (dark) {
+                            px[y * w + x] = ((s * 0.4f * 255f).toInt().coerceIn(0, 255) shl 24)
+                        }
+                    }
+                }
+            }
+        }
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        if (fx == "grain" || fx == "oldfilm" || fx == "vhs") bmp.setPixels(px, 0, w, 0, 0, w, h)
+        val canvas = Canvas(bmp)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        when (fx) {
+            "oldfilm" -> {
+                // Two vertical scratches and a few dark specks, in different places in every picture.
+                p.color = Color.argb((s * 0.6f * 255f).toInt().coerceIn(0, 255), 255, 255, 255)
+                p.strokeWidth = maxOf(1f, w / 540f)
+                for (k in 0 until 2) {
+                    val sx = (hashInt(variant * 977 + k * 131) % w).toFloat()
+                    val y0 = (hashInt(variant * 991 + k * 17) % (h / 2)).toFloat()
+                    canvas.drawLine(sx, y0, sx + 2f, y0 + h * (0.3f + 0.4f * (k + 1) / 2f), p)
+                }
+                p.color = Color.argb((s * 0.7f * 255f).toInt().coerceIn(0, 255), 0, 0, 0)
+                for (k in 0 until 8) {
+                    val sx = (hashInt(variant * 1009 + k * 37) % w).toFloat()
+                    val sy = (hashInt(variant * 1013 + k * 41) % h).toFloat()
+                    canvas.drawCircle(sx, sy, maxOf(1.5f, w / 300f) * (1f + (k % 3)), p)
+                }
+            }
+            "halftone" -> {
+                val pitch = maxOf(8f, w / 60f)
+                p.color = Color.argb((s * 0.6f * 255f).toInt().coerceIn(0, 255), 0, 0, 0)
+                val r = pitch * (0.18f + 0.22f * s)
+                var row = 0
+                var y = pitch / 2f
+                while (y < h) {
+                    var x = if (row % 2 == 0) pitch / 2f else pitch
+                    while (x < w) {
+                        canvas.drawCircle(x, y, r, p)
+                        x += pitch
+                    }
+                    y += pitch * 0.9f
+                    row++
+                }
+            }
+            "flare" -> {
+                // A bright source in the upper right and a few soft coloured discs along a line through the middle.
+                val sx = w * 0.78f
+                val sy = h * 0.22f
+                val ex = w - sx
+                val ey = h - sy
+                fun disc(x: Float, y: Float, rad: Float, color: Int, alpha: Float) {
+                    val a = (alpha * s * 255f).toInt().coerceIn(0, 255)
+                    val c0 = (color and 0xFFFFFF) or (a shl 24)
+                    val c1 = color and 0xFFFFFF
+                    p.shader = RadialGradient(x, y, rad, intArrayOf(c0, c1), floatArrayOf(0f, 1f), Shader.TileMode.CLAMP)
+                    canvas.drawCircle(x, y, rad, p)
+                    p.shader = null
+                }
+                disc(sx, sy, w * 0.35f, 0xFFFFF0C8.toInt(), 0.85f)
+                disc(sx, sy, w * 0.08f, 0xFFFFFFFF.toInt(), 1f)
+                val ghosts = listOf(Triple(0.35f, 0.07f, 0xFFFF9A3C.toInt()), Triple(0.55f, 0.11f, 0xFF4FC3F7.toInt()), Triple(0.75f, 0.05f, 0xFFE040FB.toInt()), Triple(0.95f, 0.14f, 0xFFFFD54F.toInt()))
+                for ((f, r, c) in ghosts) {
+                    disc(sx + (ex - sx) * f, sy + (ey - sy) * f, w * r, c, 0.55f)
+                }
             }
         }
         return bmp
@@ -1552,6 +1694,24 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
             }
             return StaticOverlaySettings.Builder().setAlphaScale(a.coerceIn(0f, 1f)).build()
         }
+    }
+
+    /** A texture over the whole picture: shows one of [frames] (a new one about every 80 ms) while it lasts. */
+    private class TextureOverlay(
+        private val frames: List<Bitmap>,
+        private val blank: Bitmap,
+        private val startMs: Long,
+        private val endMs: Long,
+        private val opacity: Float
+    ) : BitmapOverlay() {
+        override fun getBitmap(presentationTimeUs: Long): Bitmap {
+            val ms = presentationTimeUs / 1000L
+            if (ms < startMs || ms >= endMs) return blank
+            return frames[(((ms - startMs) / 80L) % frames.size).toInt()]
+        }
+
+        override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings =
+            StaticOverlaySettings.Builder().setAlphaScale(opacity).build()
     }
 
     /** A flash of colour over the whole picture; [opacity] is the effect's own opacity (the Opacity tab). */

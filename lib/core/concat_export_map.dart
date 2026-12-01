@@ -8,6 +8,7 @@
 library;
 
 import 'audio_fx.dart';
+import 'te_camera.dart' show lightColor;
 import 'transformative_plan.dart';
 
 /// What to write into the project: the tool and its parameters.
@@ -137,6 +138,15 @@ const Map<String, (String, String, bool)> _movingEffects = {
   'concat.rgb-flash': ('light', 'flash', true), // a white flash, no colour split
   'concat.bloom-pulse': ('light', 'bloom', true), // a soft white breathing, no real bloom
   'concat.light-leak': ('light', 'leak', true), // warm light, no drifting leak shape
+  'concat.glow': ('light', 'glow', true), // a soft veil of light, not a bloom around the bright parts
+  'concat.halation': ('light', 'halation', true), // a warm red-orange veil, not a halo at the edges of highlights
+  'concat.corona': ('light', 'corona', true), // a warm veil that breathes slowly
+  // Texture layers over the whole picture (export only): the real effect works on the picture itself, these only lay a pattern on it.
+  'concat.film-grain': ('texture', 'grain', false),
+  'concat.old-film': ('texture', 'oldfilm', true), // grain, dark corners, scratches and specks; no flicker or gate weave
+  'concat.vhs-tracking': ('texture', 'vhs', true), // scan lines and a moving noise band; no colour bleed
+  'concat.halftone': ('texture', 'halftone', true), // a dot pattern laid on the picture, the picture itself is not turned into dots
+  'concat.lens-flare': ('texture', 'flare', true), // a fixed flare in one corner, it does not follow a light source
 };
 
 double _r(num v) => double.parse(v.toStringAsFixed(3));
@@ -224,7 +234,7 @@ ConcatExportPlan? concatExportPlan(String id, String kind, double pct) {
         'x': 0.5,
         'y': 0.5,
         'size': _r((0.05 + mag * 0.9).clamp(0.03, 0.95)),
-        'color': what == 'light' && fx == 'leak' ? 0xFFFF9800 : 0xFFFFFFFF,
+        'color': what == 'light' ? lightColor(fx) : 0xFFFFFFFF,
       },
       partial: partial,
     );
@@ -245,6 +255,24 @@ ConcatExportPlan? concatExportPlan(String id, String kind, double pct) {
         'intensity': pct.round(),
         'strength': double.parse((1.0 + mag * 49.0).toStringAsFixed(1)),
       });
+    case 'concat.blur-frame':
+      return ConcatExportPlan(
+        TransformTool.blur,
+        {'concatId': id, 'concatKind': kind, 'intensity': pct.round(), 'strength': double.parse((1.0 + mag * 29.0).toStringAsFixed(1))},
+        partial: true, // a plain blur of the whole picture
+      );
+    case 'concat.motion-blur':
+      return ConcatExportPlan(
+        TransformTool.blur,
+        {'concatId': id, 'concatKind': kind, 'intensity': pct.round(), 'strength': double.parse((1.0 + mag * 14.0).toStringAsFixed(1))},
+        partial: true, // a round blur, not a smear in one direction
+      );
+    case 'concat.duotone':
+      return ConcatExportPlan(TransformTool.colorGrade, _look(id, kind, pct, 0, 0.15 * signed, -0.9 * mag, 0.18 * signed, 0, -0.18 * signed), partial: true);
+    case 'concat.color-wheels':
+      return ConcatExportPlan(TransformTool.colorGrade, _look(id, kind, pct, 0, 0.1 * signed, 0.2 * signed, 0.1 * signed, 0, -0.1 * signed), partial: true);
+    case 'concat.curves':
+      return ConcatExportPlan(TransformTool.colorGrade, _look(id, kind, pct, 0.03 * signed, 0.35 * signed, 0, 0, 0, 0), partial: true);
     case 'concat.mirror':
       return ConcatExportPlan(TransformTool.mirrorFlip, {
         'concatId': id,

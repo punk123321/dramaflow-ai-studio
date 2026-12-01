@@ -87,6 +87,7 @@ List<MotionSlider> motionSlidersFor(Map<String, Object?> params) {
       out.add(const MotionSlider('size', 'အထူ', 0.005, 0.05, 0.012));
     case MotionKind.camera:
     case MotionKind.light:
+    case MotionKind.texture:
       out.add(const MotionSlider('size', 'အား', 0.03, 0.95, 0.4));
     case MotionKind.fade:
       break;
