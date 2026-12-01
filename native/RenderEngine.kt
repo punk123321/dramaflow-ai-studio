@@ -639,7 +639,7 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
                 if (kindName == "texture") {
                     // Grain / old film / VHS / halftone / lens flare: a full-frame pattern drawn over the picture.
                     val frames = textureFrames(m.optString("fx"), m.getDouble("size").toFloat(), outW, outH)
-                    overlays.add(TextureOverlay(frames, fullBlank, startMs, endMs, m.optDouble("a", 1.0).toFloat().coerceIn(0f, 1f)))
+                    overlays.add(PatternOverlay(frames, fullBlank, startMs, endMs, m.optDouble("a", 1.0).toFloat().coerceIn(0f, 1f)))
                     continue
                 }
                 if (kindName == "light") {
@@ -1697,7 +1697,7 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
     }
 
     /** A texture over the whole picture: shows one of [frames] (a new one about every 80 ms) while it lasts. */
-    private class TextureOverlay(
+    private class PatternOverlay(
         private val frames: List<Bitmap>,
         private val blank: Bitmap,
         private val startMs: Long,
