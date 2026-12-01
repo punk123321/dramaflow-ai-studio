@@ -498,7 +498,6 @@ class _EditorPanelState extends State<EditorPanel> {
   String _toolGroup = 'text';
   String? _concatTab; // 'edit' | 'audio' | 'text' | 'stickers' | 'overlay' | 'effects'
   EditorCanvas _canvas = const EditorCanvas();
-  String _maskShape = 'None';
 
   /// Tool tabs, like a phone video editor: one group of tools at a time.
   static const _toolGroups = <String, String>{
