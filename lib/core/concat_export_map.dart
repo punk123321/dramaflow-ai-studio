@@ -120,6 +120,24 @@ const Set<String> _colourOnly = {
   'concat.cyberpunk',
 };
 
+/// Moving effects: catalogue id -> (camera or light, the formula name, only part of the look is drawn).
+const Map<String, (String, String, bool)> _movingEffects = {
+  'concat.shake': ('camera', 'shake', false),
+  'concat.beat-shake': ('camera', 'beat', false),
+  'concat.prism-shake': ('camera', 'shake', true), // no red / green / blue split
+  'concat.impact': ('camera', 'impact', false),
+  'concat.zoom-pulse': ('camera', 'pulse', false),
+  'concat.zoom-blur': ('camera', 'push', true), // a slow push in, no radial blur
+  'concat.glitch': ('camera', 'glitch', true), // jumps sideways, no torn colour bands
+  'concat.flash': ('light', 'flash', false),
+  'concat.flicker': ('light', 'flicker', false),
+  'concat.strobe': ('light', 'strobe', false),
+  'concat.beat-pulse': ('light', 'beatlight', false),
+  'concat.rgb-flash': ('light', 'flash', true), // a white flash, no colour split
+  'concat.bloom-pulse': ('light', 'bloom', true), // a soft white breathing, no real bloom
+  'concat.light-leak': ('light', 'leak', true), // warm light, no drifting leak shape
+};
+
 double _r(num v) => double.parse(v.toStringAsFixed(3));
 
 Map<String, Object?> _look(String id, String kind, double pct, double b, double c, double s, double r, double g, double bl) => {
@@ -169,6 +187,25 @@ ConcatExportPlan? concatExportPlan(String id, String kind, double pct) {
   }
   if (kind != 'effect') return null;
 
+  final moving = _movingEffects[id];
+  if (moving != null) {
+    final (what, fx, partial) = moving;
+    return ConcatExportPlan(
+      TransformTool.motionGraphics,
+      {
+        'concatId': id,
+        'concatKind': kind,
+        'intensity': pct.round(),
+        'kind': what,
+        'fx': fx,
+        'x': 0.5,
+        'y': 0.5,
+        'size': _r((0.05 + mag * 0.9).clamp(0.03, 0.95)),
+        'color': what == 'light' && fx == 'leak' ? 0xFFFF9800 : 0xFFFFFFFF,
+      },
+      partial: partial,
+    );
+  }
   switch (id) {
     case 'concat.contrast':
       return ConcatExportPlan(TransformTool.colorGrade, _look(id, kind, pct, 0, 0.6 * signed, 0, 0, 0, 0));

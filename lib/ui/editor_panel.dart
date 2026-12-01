@@ -13,6 +13,7 @@ import '../core/stage.dart';
 import '../core/subtitle_ops.dart';
 import '../core/te_compile.dart';
 import '../core/te_frames.dart';
+import '../core/te_camera.dart';
 import '../core/te_mask.dart';
 import '../core/te_motion_anim.dart';
 import '../core/te_motion_sliders.dart';
@@ -169,7 +170,7 @@ class _EditorPanelState extends State<EditorPanel> {
       final merged = {...sel.params, ...plan.params}..remove('previewOnly');
       _changeOp(_withSpan(sel.copyWith(params: merged), plan.spanMs), true);
     } else {
-      _quickAdd(plan.tool, kind: plan.spanMs != null ? 'flash' : (plan.tool == TransformTool.motionGraphics ? 'vignette' : ''), extra: plan.params, spanMs: plan.spanMs);
+      _quickAdd(plan.tool, kind: plan.spanMs != null ? 'flash' : (plan.tool == TransformTool.motionGraphics ? '${plan.params['kind']}' : ''), extra: plan.params, spanMs: plan.spanMs);
     }
   }
 
@@ -394,6 +395,7 @@ class _EditorPanelState extends State<EditorPanel> {
           'bars' => {'kind': 'bars', 'x': 0.5, 'y': 0.5, 'size': 0.1, 'color': 0xFF000000},
           'blurbox' => {'kind': 'blurBox', 'x': 0.5, 'y': 0.5, 'size': 0.3, 'ar': 0.5, 'strength': 30.0, 'color': 0xFFFFFFFF},
           'shade' => {'kind': 'shade', 'x': 0.5, 'y': 0.5, 'size': 0.4, 'color': 0xFF000000, 'top': false},
+          'camera' || 'light' => {'kind': kind, 'x': 0.5, 'y': 0.5, 'size': 0.4, 'color': 0xFFFFFFFF},
           'sticker' => {'kind': 'label', 'x': 0.5, 'y': 0.5, 'size': 0.12, 'color': 0xFFFFFFFF, 'text': text, 'bg': false},
           _ => {'kind': 'label', 'x': 0.5, 'y': 0.15, 'size': 0.06, 'color': 0xFFFFEB3B, 'text': 'စာသား', 'bg': true},
         };
@@ -1658,6 +1660,7 @@ class _EditorPanelState extends State<EditorPanel> {
     }
     if (blur != null) video = ImageFiltered(imageFilter: ui.ImageFilter.blur(sigmaX: blur * 0.4, sigmaY: blur * 0.4), child: video);
     if (flip != null) video = Transform.scale(scaleX: flip.h ? -1.0 : 1.0, scaleY: flip.v ? -1.0 : 1.0, child: video);
+    video = _withCamera(video, motions);
 
     return AspectRatio(
       aspectRatio: c.value.aspectRatio == 0 ? 16 / 9 : c.value.aspectRatio,
@@ -1764,7 +1767,7 @@ class _EditorPanelState extends State<EditorPanel> {
                 ? 'ရွေးထားတဲ့ effect က preview မှာပဲ ပေါ်မယ်၊ export လုပ်တဲ့ ဗီဒီယိုထဲ မပါသေးပါဘူး။'
                 : (_concatTab == 'transitions'
                     ? 'Fade to Black / White၊ Flash၊ Film Burn၊ Light Leak Flash၊ Light Leak (၆ ခု) က export ထဲ ပါမယ် (ဖြတ်တဲ့နေရာမှာ အရောင်ထဲ ဝင်ပြီး ပြန်ထွက်တာ၊ strength နဲ့ အရှည်ညှိ)။ ကျန်တဲ့ (👁) Dissolve၊ Wipe၊ Push၊ Spin စတာတွေက shot နှစ်ခု တစ်ပြိုင်နက် လိုလို့ preview ပဲ။'
-                    : 'အပေါ်မှာ 👁 မပါတဲ့ ဟာတွေက export ထဲ ပါမယ် (Filter အားလုံး၊ Mirror၊ Gaussian Blur၊ Contrast၊ Exposure၊ Saturation၊ White Balance၊ Vignette)။ 👁 ပါတာတွေက preview ပဲ။ Concat ရဲ့ မူရင်းနဲ့ အတိအကျ မတူဘဲ ခန့်မှန်းထားတဲ့ look ပါ။'),
+                    : 'အပေါ်မှာ 👁 မပါတဲ့ ဟာတွေက export ထဲ ပါမယ် (Filter အားလုံး၊ Mirror၊ Gaussian Blur၊ Contrast၊ Exposure၊ Saturation၊ White Balance၊ Vignette၊ Shake၊ Impact၊ Zoom Pulse၊ Glitch၊ Flash၊ Flicker၊ Strobe စသည်)။ 👁 ပါတာတွေက preview ပဲ။ Concat ရဲ့ မူရင်းနဲ့ အတိအကျ မတူဘဲ ခန့်မှန်းထားတဲ့ look/လှုပ်ရှားမှုပါ။'),
             style: TextStyle(color: only ? DfColors.warn : Colors.white60, fontSize: 11.5),
           ),
         ),
@@ -2260,6 +2263,7 @@ class _EditorPanelState extends State<EditorPanel> {
     // The preview is smaller than the output, so the blur strength is scaled down (an estimate; the render is the real result).
     if (blur != null) video = ImageFiltered(imageFilter: ui.ImageFilter.blur(sigmaX: blur * 0.4, sigmaY: blur * 0.4), child: video);
     if (flip != null) video = Transform.scale(scaleX: flip.h ? -1.0 : 1.0, scaleY: flip.v ? -1.0 : 1.0, child: video);
+    video = _withCamera(video, motions);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -2342,6 +2346,20 @@ class _EditorPanelState extends State<EditorPanel> {
         ),
       ]),
     );
+  }
+
+  /// Shake / hit / zoom pulse: the whole picture moves, the same formulas as the renderer (te_camera.dart).
+  Widget _withCamera(Widget video, List<PreviewMotion> motions) {
+    var dx = 0.0, dy = 0.0, sc = 1.0;
+    for (final pm in motions) {
+      if (pm.item.kind != MotionKind.camera) continue;
+      final p = cameraPose(pm.item.fx, pm.item.size, _posMs - pm.startMs, pm.endMs - pm.startMs);
+      dx += p.dx;
+      dy += p.dy;
+      sc *= p.scale;
+    }
+    if (dx == 0 && dy == 0 && sc == 1) return video;
+    return FractionalTranslation(translation: Offset(dx, dy), child: Transform.scale(scale: sc, child: video));
   }
 
   Widget _motionOverlay(PreviewMotion pm, double w, double h) {
@@ -2461,6 +2479,11 @@ class _EditorPanelState extends State<EditorPanel> {
             child: CustomPaint(painter: FramePainter(color: Color(m.color), thick: m.size * math.min(w, h), rainbow: m.gradient)),
           ),
         );
+      case MotionKind.camera:
+        return const SizedBox.shrink(); // moves the picture itself (see _withCamera)
+      case MotionKind.light:
+        final la = lightAlpha(m.fx, m.size, _posMs - pm.startMs, pm.endMs - pm.startMs);
+        return Positioned.fill(child: IgnorePointer(child: ColoredBox(color: Color(lightColor(m.fx)).withValues(alpha: la))));
       case MotionKind.fade:
         final a = fadeAlpha(m.dir, pm.startMs, pm.endMs, _posMs);
         return Positioned.fill(child: IgnorePointer(child: ColoredBox(color: Color(m.color).withValues(alpha: a))));

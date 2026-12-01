@@ -616,11 +616,26 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
         val motion = job.optJSONArray("overlays")
         // One transparent full-size picture shared by every whole-picture effect when it is not shown.
         val fullBlank by lazy { Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888) }
+        val cameras = ArrayList<CamItem>()
         if (motion != null) {
             for (i in 0 until motion.length()) {
                 val m = motion.getJSONObject(i)
                 val startMs = m.getLong("s")
                 val endMs = m.getLong("e")
+                // Moving effects (Effects tab): a camera effect moves the whole picture (one matrix effect, added below),
+                // a light effect is a full-frame colour layer whose strength follows the formula in lib/core/te_camera.dart.
+                val kindName = m.optString("k")
+                if (kindName == "camera") {
+                    cameras.add(CamItem(m.optString("fx"), m.getDouble("size").toFloat(), startMs, endMs))
+                    continue
+                }
+                if (kindName == "light") {
+                    val fxName = m.optString("fx")
+                    val layer = solidBitmap(outW, outH, m.getLong("color").toInt())
+                    val strength = m.getDouble("size")
+                    overlays.add(LightOverlay(layer, fullBlank, startMs, endMs, { t, span -> lightAlpha(fxName, strength, t, span) }, m.optDouble("a", 1.0).toFloat().coerceIn(0f, 1f)))
+                    continue
+                }
                 val cx = m.getDouble("x").toFloat()
                 val cy = m.getDouble("y").toFloat()
                 val color = m.getLong("color").toInt()
@@ -687,6 +702,9 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
                 }
             }
         }
+
+        // Camera effects move the picture before the overlays are drawn, so text and subtitles stay still.
+        if (cameras.isNotEmpty()) videoEffects.add(cameraEffect(cameras))
 
         val logo = job.optJSONObject("logo")
         if (logo != null) {
@@ -869,6 +887,98 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
                 postScale(z, z)
             }
         }
+    }
+
+    private class CamItem(val fx: String, val a: Float, val startMs: Long, val endMs: Long)
+
+    /** A number 0..1 that only depends on [n]; same as `hash01` in lib/core/te_camera.dart. */
+    private fun hash01(n: Long): Double = ((n * 2654435761L) and 0xFFFFFFFFL).toDouble() / 4294967296.0
+
+    private fun beatEnv(t: Double): Double = Math.exp(-6.0 * (t % 0.5))
+
+    /** Camera effect pose [dx, dy, scale] (share of the frame, right / down +). Same formulas as `cameraPose` in te_camera.dart. */
+    private fun camPose(fx: String, a: Float, tMs: Int, spanMs: Int): FloatArray {
+        if (spanMs <= 0 || tMs < 0) return floatArrayOf(0f, 0f, 1f)
+        val t = tMs / 1000.0
+        val tau = 2.0 * Math.PI
+        val av = a.toDouble()
+        var dx = 0.0
+        var dy = 0.0
+        var sc = 1.0
+        when (fx) {
+            "shake" -> {
+                dx = av * 0.03 * (Math.sin(tau * 7 * t) + 0.5 * Math.sin(tau * 13 * t + 1))
+                dy = av * 0.03 * (Math.sin(tau * 9 * t + 2) + 0.5 * Math.sin(tau * 17 * t))
+                sc = 1 + av * 0.08
+            }
+            "beat" -> {
+                val e = beatEnv(t)
+                dx = av * 0.05 * e * Math.sin(tau * 14 * t)
+                dy = av * 0.05 * e * Math.cos(tau * 11 * t)
+                sc = 1 + av * 0.10 * e + av * 0.03
+            }
+            "impact" -> {
+                val e = Math.exp(-8.0 * t)
+                dx = av * 0.07 * e * Math.sin(tau * 12 * t)
+                dy = av * 0.05 * e * Math.cos(tau * 9 * t)
+                sc = 1 + av * 0.15 * e
+            }
+            "pulse" -> sc = 1 + av * 0.18 * beatEnv(t)
+            "push" -> {
+                val x = (tMs.toDouble() / spanMs).coerceIn(0.0, 1.0)
+                sc = 1 + av * 0.3 * x * x * (3 - 2 * x)
+            }
+            "glitch" -> {
+                val k = Math.floor(t * 12).toLong()
+                if (hash01(k) > 0.62) {
+                    dx = av * 0.08 * (hash01(k + 7919) - 0.5) * 2
+                    dy = av * 0.02 * (hash01(k + 104729) - 0.5) * 2
+                    sc = 1 + av * 0.03
+                }
+            }
+        }
+        return floatArrayOf(dx.toFloat(), dy.toFloat(), sc.toFloat())
+    }
+
+    /** One matrix effect for every camera item. The matrix works in -1..1 screen units with y up, hence 2x and the minus. */
+    private fun cameraEffect(items: List<CamItem>): Effect {
+        return MatrixTransformation { us ->
+            val ms = us / 1000L
+            var dx = 0f
+            var dy = 0f
+            var sc = 1f
+            for (item in items) {
+                if (ms >= item.startMs && ms < item.endMs) {
+                    val p = camPose(item.fx, item.a, (ms - item.startMs).toInt(), (item.endMs - item.startMs).toInt())
+                    dx += p[0]
+                    dy += p[1]
+                    sc *= p[2]
+                }
+            }
+            Matrix().apply {
+                postScale(sc, sc)
+                postTranslate(2f * dx, -2f * dy)
+            }
+        }
+    }
+
+    /** How strong a flash of light is (0..1). Same formulas as `lightAlpha` in lib/core/te_camera.dart. */
+    private fun lightAlpha(fx: String, a: Double, tMs: Int, spanMs: Int): Float {
+        if (spanMs <= 0 || tMs < 0) return 0f
+        val t = tMs / 1000.0
+        val v = when (fx) {
+            "flash" -> a * 0.9 * Math.exp(-6.0 * t)
+            "flicker" -> {
+                val k = Math.floor(t * 16).toLong()
+                if (hash01(k) > 0.5) a * 0.6 * hash01(k + 31) else 0.0
+            }
+            "strobe" -> if ((t * 8) % 1.0 < 0.5) a * 0.7 else 0.0
+            "beatlight" -> a * 0.5 * beatEnv(t)
+            "bloom" -> a * 0.25 * (0.5 - 0.5 * Math.cos(Math.PI * t))
+            "leak" -> a * 0.35 * (0.5 + 0.5 * Math.sin(2 * Math.PI * 0.3 * t))
+            else -> 0.0
+        }
+        return v.coerceIn(0.0, 1.0).toFloat()
     }
 
     /** Slow zoom over one video piece: 100% to 115% (in) or 115% to 100% (out). */
@@ -1436,6 +1546,27 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
                 else -> 1f - Math.abs(2f * t - 1f)
             }
             return StaticOverlaySettings.Builder().setAlphaScale(a.coerceIn(0f, 1f)).build()
+        }
+    }
+
+    /** A flash of colour over the whole picture; [opacity] is the effect's own opacity (the Opacity tab). */
+    private class LightOverlay(
+        private val layer: Bitmap,
+        private val blank: Bitmap,
+        private val startMs: Long,
+        private val endMs: Long,
+        private val alphaOf: (Int, Int) -> Float,
+        private val opacity: Float
+    ) : BitmapOverlay() {
+        override fun getBitmap(presentationTimeUs: Long): Bitmap {
+            val ms = presentationTimeUs / 1000L
+            return if (ms >= startMs && ms < endMs) layer else blank
+        }
+
+        override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings {
+            val ms = presentationTimeUs / 1000L
+            val a = if (ms >= startMs && ms < endMs) alphaOf((ms - startMs).toInt(), (endMs - startMs).toInt()) else 0f
+            return StaticOverlaySettings.Builder().setAlphaScale((a * opacity).coerceIn(0f, 1f)).build()
         }
     }
 

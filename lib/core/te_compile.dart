@@ -1,5 +1,6 @@
 import 'concat_export_map.dart' show isPreviewOnlyOp;
 import 'te_frames.dart';
+import 'te_camera.dart';
 import 'te_mask.dart';
 import 'te_motion_anim.dart';
 import 'timeline.dart';
@@ -92,7 +93,7 @@ const minSplitMs = 1000;
 /// (to/from a colour, or a flash), vignette (dark edges), tint (a colour wash),
 /// bars (black bars top and bottom) and shade (a dark gradient from the top or
 /// bottom edge, for readable text). For these, `size` is the strength.
-enum MotionKind { label, arrow, image, box, circle, spot, frame, fade, vignette, tint, bars, shade, blurBox }
+enum MotionKind { label, arrow, image, box, circle, spot, frame, fade, vignette, tint, bars, shade, blurBox, camera, light }
 
 bool _isShape(MotionKind k) => k == MotionKind.box || k == MotionKind.circle || k == MotionKind.spot || k == MotionKind.blurBox;
 
@@ -151,6 +152,7 @@ class MotionItem {
     this.animPhase = 'in',
     this.shape = '',
     this.dim = spotDimDefault,
+    this.fx = '',
   });
 
   final MotionKind kind;
@@ -208,6 +210,9 @@ class MotionItem {
   /// Spot: how dark the outside is, 0.1 to 1 (a mask is 1).
   final double dim;
 
+  /// Camera / light: which moving effect (see te_camera.dart); [size] is its strength.
+  final String fx;
+
   MotionItem withTime(int s, int e) => MotionItem(
         kind: kind,
         startMs: s,
@@ -234,6 +239,7 @@ class MotionItem {
         animPhase: animPhase,
         shape: shape,
         dim: dim,
+        fx: fx,
       );
 
   Map<String, Object?> toJson() => {
@@ -252,6 +258,7 @@ class MotionItem {
         if (kind == MotionKind.box || kind == MotionKind.circle) 'fill': fill,
         if (kind == MotionKind.fade) 'dir': dir,
         if (kind == MotionKind.shade) 'top': top,
+        if (kind == MotionKind.camera || kind == MotionKind.light) 'fx': fx,
         if (kind == MotionKind.spot) 'round': round,
         if (kind == MotionKind.spot && shape.isNotEmpty) 'sh': shape,
         if (kind == MotionKind.spot && dim != spotDimDefault) 'dm': double.parse(dim.toStringAsFixed(2)),
@@ -282,12 +289,15 @@ MotionItem? motionFromParams(Map<String, Object?> p) {
   final maxSize = switch (kind) {
     MotionKind.image => 0.6,
     MotionKind.box || MotionKind.circle || MotionKind.spot || MotionKind.blurBox => 0.95,
-    MotionKind.fade || MotionKind.vignette || MotionKind.tint || MotionKind.shade => 0.95,
+    MotionKind.fade || MotionKind.vignette || MotionKind.tint || MotionKind.shade || MotionKind.camera || MotionKind.light => 0.95,
     MotionKind.bars => 0.45,
     MotionKind.frame => 0.1,
     _ => 0.4,
   };
   if (size < minSize || size > maxSize) return null;
+  final fxName = p['fx'];
+  if (kind == MotionKind.camera && !cameraFx.contains(fxName)) return null;
+  if (kind == MotionKind.light && !lightFx.contains(fxName)) return null;
   final ar = p['ar'];
   if (ar != null && (ar is! num || ar < 0.1 || ar > 4)) return null;
   var text = '';
@@ -331,6 +341,7 @@ MotionItem? motionFromParams(Map<String, Object?> p) {
     anim: const {MotionKind.label, MotionKind.arrow, MotionKind.image, MotionKind.box, MotionKind.circle}.contains(kind) ? animKey(p['anim']) : '',
     animPhase: animPhaseKey(p['animTab']),
     shape: kind == MotionKind.spot && spotShapes.contains(p['shape']) ? p['shape'] as String : '',
+    fx: kind == MotionKind.camera || kind == MotionKind.light ? fxName as String : '',
     dim: kind == MotionKind.spot && p['dim'] is num && (p['dim'] as num).isFinite ? (p['dim'] as num).toDouble().clamp(0.1, 1.0).toDouble() : spotDimDefault,
   );
 }

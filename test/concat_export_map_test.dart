@@ -112,7 +112,7 @@ void main() {
     });
 
     test('shake, glitch, transitions and audio effects have no export tool yet', () {
-      for (final id in ['concat.shake', 'concat.glitch', 'concat.film-grain', 'concat.zoom-pulse']) {
+      for (final id in ['concat.film-grain', 'concat.fisheye', 'concat.halftone', 'concat.pixelate', 'concat.kaleidoscope']) {
         expect(concatExportPlan(id, 'effect', 50), isNull, reason: id);
       }
       for (final t in ConcatEffectsCatalogue.transitions.where((t) => !const {
@@ -132,21 +132,21 @@ void main() {
 
     test('the catalogue has both kinds, so the eye marker is meaningful', () {
       expect(all.where((i) => concatExportable(i.id, i.kind)).length, greaterThan(50));
-      expect(all.where((i) => !concatExportable(i.id, i.kind)).length, greaterThan(40));
+      expect(all.where((i) => !concatExportable(i.id, i.kind)).length, greaterThan(25));
     });
   });
 
   group('preview-only placeholders', () {
     test('the export skips them and says so; nothing is drawn', () {
-      final op = _op('p', TransformTool.motionGraphics, concatPreviewOnlyParams('concat.shake', 'effect', 50));
+      final op = _op('p', TransformTool.motionGraphics, concatPreviewOnlyParams('concat.film-grain', 'effect', 50));
       expect(isPreviewOnlyOp(op), isTrue);
       final r = compileOps(const [VideoPiece(0, 10000)], [op]);
       expect(r.overlays, isEmpty);
-      expect(r.notes.join(' '), contains('concat.shake'));
+      expect(r.notes.join(' '), contains('concat.film-grain'));
     });
 
     test('the normal motion preview does not draw them either', () {
-      final op = _op('p', TransformTool.motionGraphics, concatPreviewOnlyParams('concat.shake', 'effect', 50));
+      final op = _op('p', TransformTool.motionGraphics, concatPreviewOnlyParams('concat.film-grain', 'effect', 50));
       expect(previewMotions([op], 2000), isEmpty);
     });
 
