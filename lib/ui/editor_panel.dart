@@ -21,7 +21,7 @@ import '../core/theme.dart';
 import '../core/concat_effect_engine.dart';
 import '../core/concat_export_map.dart';
 import '../core/editor_canvas.dart';
-import '../core/render_plan.dart' show OutRatio;
+import '../core/render_plan.dart' show FillMode, OutRatio;
 import '../core/sub_presets.dart';
 import '../core/timeline.dart';
 import '../core/transformative_plan.dart';
@@ -1858,17 +1858,38 @@ class _EditorPanelState extends State<EditorPanel> {
     }
 
     if (_concatTab == 'background') {
+      final solid = _canvas.ratio != OutRatio.original && _canvas.fill == FillMode.bars;
       return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final (label, f) in canvasFills)
             ChoiceChip(label: Text(label), selected: _canvas.fill == f, onSelected: (_) => _setCanvas(_canvas.copyWith(fill: f))),
         ]),
+        if (_canvas.fill == FillMode.bars) ...[
+          const SizedBox(height: 10),
+          Wrap(spacing: 10, runSpacing: 10, children: [
+            for (final c in canvasBgColors)
+              GestureDetector(
+                onTap: () => _setCanvas(_canvas.copyWith(bgColor: c)),
+                child: Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: Color(c),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: _canvas.bgColor == c ? DfColors.lime : Colors.white24, width: _canvas.bgColor == c ? 2.4 : 1),
+                  ),
+                ),
+              ),
+          ]),
+        ],
         const SizedBox(height: 10),
         Text(
           _canvas.ratio == OutRatio.original
               ? 'ပုံသဏ္ဍာန်ကို မူရင်းအတိုင်း ထားထားလို့ ဖြည့်စရာနေရာ မရှိပါဘူး။ Aspect ထဲမှာ 9:16 စသဖြင့် ရွေးမှ ဒီရွေးချယ်မှု အလုပ်လုပ်မယ်။'
-              : 'ရွေးထားတဲ့ ပုံသဏ္ဍာန်နဲ့ ဗီဒီယိုပုံ မကိုက်တဲ့ နေရာကို ဒီလိုဖြည့်ပြီး export လုပ်မယ်။ အရောင်အမျိုးမျိုး ရွေးတာ မရသေးပါဘူး။',
-          style: const TextStyle(color: Colors.white54, fontSize: 12),
+              : solid
+                  ? 'ရွေးထားတဲ့ ပုံသဏ္ဍာန်နဲ့ ဗီဒီယိုပုံ မကိုက်တဲ့ နေရာ (အနားတွေ) ကို ရွေးထားတဲ့ အရောင်နဲ့ ဖြည့်ပြီး export လုပ်မယ်။ Preview မှာ မပြပါ။'
+                  : 'ရွေးထားတဲ့ ပုံသဏ္ဍာန်နဲ့ ဗီဒီယိုပုံ မကိုက်တဲ့ နေရာကို ဒီလိုဖြည့်ပြီး export လုပ်မယ်။',
+          style: const TextStyle(color: Colors.white54, fontSize: 11.5),
         ),
       ]);
     }

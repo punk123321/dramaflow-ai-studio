@@ -1061,3 +1061,12 @@ Not verified: the Kotlin copy of the formulas is only compiled by CI; it has nev
 - Position and width use the same small sliders as a spot; the middle handle drags it in the preview.
 - Tests: `te_mask_test.dart`.
 Limits: a mask covers a stretch of the timeline as a black-outside window; it is not a feathered edge, and it does not follow the picture (no tracking). Only one shape per effect. The Kotlin copy of the outlines is compiled by CI only, never run on a phone. Colab render path ignores it.
+
+## TE-81 (8/8): Background colour reaches the export (2026-12-01)
+User: "just do what is left to do". The colour swatches I removed in (2/5) are back, now real.
+- With a shape chosen in Aspect and the bars fill, the Background tab's colour is painted over the bars: `RenderSettings.bgColor`; the job gets `bg` (ARGB) and `bgRect` (where the picture sits, from `fittedRect`) only when the colour is not black; no change for the normal black bars. Blur and crop fills, the original shape, and a blur that falls back to bars never get a colour.
+- Native `RenderEngine.kt`: a full-size colour layer with the picture's rectangle cut out (1 px wider so no coloured line shows at the picture's edge), placed below every other overlay.
+- The Export page starts from the saved colour like the shape and fill (`EditorCanvas.bgColor`, one of 8 colours).
+- The Colab render path does not draw it: `render_core.py` now lists "Background အရောင် (bars)" among the reasons it cannot render the job (like overlays); both notebooks were rebuilt (`--check` says same). 217 backend tests pass locally (216 + the new case inside an existing test).
+- Tests: `te_background_test.dart` (`fittedRect`, the job keys, editor choice).
+Limits: the editor preview still shows the original shape, so the colour is only seen after exporting. A picture whose crop or zoom changes its shape is not treated differently (zoom keeps the aspect). Kotlin compiled by CI only; not phone-tested.

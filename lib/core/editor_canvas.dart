@@ -28,15 +28,22 @@ const canvasFills = <(String, FillMode)>[
   ('Blur နောက်ခံ', FillMode.blur),
 ];
 
+/// Colours offered for the bars (ARGB). The first is black, the normal bars.
+const canvasBgColors = [0xFF000000, 0xFF090B10, 0xFF181C28, 0xFFFFFFFF, 0xFF1E3A8A, 0xFF7C2D12, 0xFF14532D, 0xFF581C87];
+
 class EditorCanvas {
-  const EditorCanvas({this.ratio = OutRatio.original, this.fill = FillMode.bars});
+  const EditorCanvas({this.ratio = OutRatio.original, this.fill = FillMode.bars, this.bgColor = 0xFF000000});
 
   final OutRatio ratio;
   final FillMode fill;
 
-  EditorCanvas copyWith({OutRatio? ratio, FillMode? fill}) => EditorCanvas(ratio: ratio ?? this.ratio, fill: fill ?? this.fill);
+  /// Colour of the bars (only when the fill is the bars option).
+  final int bgColor;
 
-  String encode() => jsonEncode({'ratio': ratio.name, 'fill': fill.name});
+  EditorCanvas copyWith({OutRatio? ratio, FillMode? fill, int? bgColor}) =>
+      EditorCanvas(ratio: ratio ?? this.ratio, fill: fill ?? this.fill, bgColor: bgColor ?? this.bgColor);
+
+  String encode() => jsonEncode({'ratio': ratio.name, 'fill': fill.name, 'bg': bgColor});
 
   /// Never throws: a missing or damaged document means "no choice made", i.e. the defaults.
   static EditorCanvas decode(String? raw) {
@@ -46,12 +53,17 @@ class EditorCanvas {
       if (m is! Map) return const EditorCanvas();
       final r = OutRatio.values.where((e) => e.name == m['ratio']);
       final f = FillMode.values.where((e) => e.name == m['fill']);
-      return EditorCanvas(ratio: r.isEmpty ? OutRatio.original : r.first, fill: f.isEmpty ? FillMode.bars : f.first);
+      final bg = m['bg'];
+      return EditorCanvas(
+        ratio: r.isEmpty ? OutRatio.original : r.first,
+        fill: f.isEmpty ? FillMode.bars : f.first,
+        bgColor: bg is int && canvasBgColors.contains(bg) ? bg : 0xFF000000,
+      );
     } catch (_) {
       return const EditorCanvas();
     }
   }
 
   /// Export settings that start from this choice; size, frame rate and quality are kept.
-  RenderSettings applyTo(RenderSettings s) => s.copyWith(ratio: ratio, fill: fill);
+  RenderSettings applyTo(RenderSettings s) => s.copyWith(ratio: ratio, fill: fill, bgColor: bgColor);
 }

@@ -36,6 +36,7 @@ class Pure(unittest.TestCase):
             "logo": {"p": "x"},
             "corners": [{"t": "x"}],
             "fit": "blur",
+            "bg": 0xFF1E3A8A,
         }
         for k, v in cases.items():
             self.assertTrue(rc.unsupported(job(**{k: v})), k)

@@ -61,6 +61,8 @@ def unsupported(job: dict) -> List[str]:
         why.append("Logo")
     if job.get("corners"):
         why.append("ထောင့်စာသား")
+    if job.get("bg"):
+        why.append("Background အရောင် (bars)")
     if job.get("fit") == "blur":
         why.append("Blur background (fit)")
     if len(job.get("censors") or []) > MAX_CENSORS:

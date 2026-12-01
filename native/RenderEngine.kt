@@ -569,6 +569,23 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
         videoEffects.add(FrameDropEffect.createDefaultFrameDropEffect(fps.toFloat()))
         val overlays = ArrayList<TextureOverlay>()
 
+        // Coloured bars (Background tab): a full-size colour layer with the picture's own rectangle cut out, below every
+        // other overlay. Only for the bars fit; black bars need nothing.
+        val bgRect = job.optJSONArray("bgRect")
+        if (fit == "bars" && job.has("bg") && bgRect != null && bgRect.length() == 4) {
+            val bgBmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+            val bgCanvas = Canvas(bgBmp)
+            bgCanvas.drawColor(job.getLong("bg").toInt())
+            val hole = Paint()
+            hole.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
+            // One pixel wider than the picture so no coloured line shows at its edge.
+            bgCanvas.drawRect(
+                (bgRect.getDouble(0) - 1.0).toFloat(), (bgRect.getDouble(1) - 1.0).toFloat(),
+                (bgRect.getDouble(2) + 1.0).toFloat(), (bgRect.getDouble(3) + 1.0).toFloat(), hole
+            )
+            overlays.add(WindowedBitmapOverlay(bgBmp, bgBmp, 0L, Long.MAX_VALUE, centerSettings(0.5f, 0.5f)))
+        }
+
         val subs = job.optJSONArray("subtitles")
         if (job.optBoolean("burn", true) && subs != null && subs.length() > 0) {
             val list = ArrayList<Sub>()
