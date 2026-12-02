@@ -33,6 +33,9 @@ class DocKind {
 
   /// What the backend answered for that link (Gemini file address, length) as JSON.
   static const ingestInfo = 'ingest_info';
+
+  /// The path of the cover (thumbnail) picture shown in the editor. Empty = none.
+  static const cover = 'cover';
 }
 
 /// Source subtitles, name/term notes and the replies brought back from Gemini.

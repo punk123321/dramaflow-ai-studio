@@ -72,6 +72,9 @@ class _EditorPanelState extends State<EditorPanel> {
 
   bool _loading = true;
   Timeline _tl = const Timeline();
+
+  /// The cover (thumbnail) picture shown in the Cover box; null = none chosen.
+  String? _cover;
   List<SrtEntry> _subs = [];
   Timeline? _checkedTl;
   List<SrtEntry>? _checkedSubs;
@@ -122,6 +125,8 @@ class _EditorPanelState extends State<EditorPanel> {
       _plan = TransformativePlan.decode(await _repo.getDoc(_pid, DocKind.transformativePlan));
       _basePlan = _plan;
       _canvas = EditorCanvas.decode(await _repo.getDoc(_pid, editorCanvasKind));
+      final cv = await _repo.getDoc(_pid, DocKind.cover);
+      _cover = (cv != null && cv.isNotEmpty && File(cv).existsSync()) ? cv : null;
     } catch (e) {
       _error = 'ဖတ်လို့မရပါ: $e';
     }
@@ -786,6 +791,42 @@ class _EditorPanelState extends State<EditorPanel> {
     }
   }
 
+  Future<void> _pickCover() async {
+    try {
+      final f = await AudioChannel.pickImage();
+      if (f == null) return;
+      await _repo.setDoc(_pid, DocKind.cover, f);
+      if (mounted) setState(() => _cover = f);
+    } catch (e) {
+      if (mounted) setState(() => _error = 'ပုံ မရွေးနိုင်ပါ: $e');
+    }
+  }
+
+  Future<void> _removeCover() async {
+    await _repo.setDoc(_pid, DocKind.cover, '');
+    if (mounted) setState(() => _cover = null);
+  }
+
+  /// Cover box: no picture yet = pick one; with a picture = change or remove it.
+  Future<void> _coverMenu() async {
+    if (_cover == null) {
+      await _pickCover();
+      return;
+    }
+    final pick = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: DfColors.surface,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(leading: const Icon(Icons.image_outlined), title: const Text('Cover ပုံ ပြောင်းမယ်'), onTap: () => Navigator.pop(ctx, 'pick')),
+          ListTile(leading: const Icon(Icons.delete_outline), title: const Text('Cover ပုံ ဖယ်မယ်'), onTap: () => Navigator.pop(ctx, 'remove')),
+        ]),
+      ),
+    );
+    if (pick == 'pick') await _pickCover();
+    if (pick == 'remove') await _removeCover();
+  }
+
   Future<void> _addPiece() async {
     final last = _tl.pieces.isEmpty ? 0 : _tl.pieces.last.endMs;
     final end = _sourceMs > 0 ? (last + 60000 > _sourceMs ? _sourceMs : last + 60000) : last + 60000;
@@ -1352,18 +1393,30 @@ class _EditorPanelState extends State<EditorPanel> {
                         children: [
                           InkWell(
                             borderRadius: BorderRadius.circular(10),
-                            onTap: _frames,
+                            onTap: _coverMenu,
                             child: Container(
                               width: 56,
                               height: 52,
+                              clipBehavior: Clip.antiAlias,
                               decoration: BoxDecoration(
                                 color: const Color(0xFF1C1E22),
                                 borderRadius: BorderRadius.circular(10),
                                 border: Border.all(color: Colors.white12),
                               ),
                               alignment: Alignment.bottomCenter,
-                              padding: const EdgeInsets.only(bottom: 4),
-                              child: const Text('Cover', style: TextStyle(color: Colors.white70, fontSize: 10.5)),
+                              child: Stack(fit: StackFit.expand, children: [
+                                if (_cover != null)
+                                  Image.file(File(_cover!), fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+                                Align(
+                                  alignment: Alignment.bottomCenter,
+                                  child: Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.symmetric(vertical: 2),
+                                    color: _cover != null ? Colors.black54 : Colors.transparent,
+                                    child: const Text('Cover', textAlign: TextAlign.center, style: TextStyle(color: Colors.white70, fontSize: 10.5)),
+                                  ),
+                                ),
+                              ]),
                             ),
                           ),
                           const SizedBox(width: 12),
