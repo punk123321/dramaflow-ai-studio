@@ -30,6 +30,7 @@ class TeTimeline extends StatefulWidget {
     required this.onSeek,
     required this.onSelect,
     this.onResize,
+    this.onTrim,
   });
 
   final int durMs;
@@ -45,6 +46,10 @@ class TeTimeline extends StatefulWidget {
   /// Called while an edge of the selected effect is dragged (`save` false) and
   /// once when the finger lifts (`save` true).
   final void Function(TransformOp op, int startMs, int endMs, bool save)? onResize;
+
+  /// While an edge of the selected video piece [index] is dragged (`save` false), and once when the finger lifts (`save`
+  /// true): the piece should now run [startMs]..[endMs] of the original video.
+  final void Function(int index, int startMs, int endMs, bool save)? onTrim;
 
   @override
   State<TeTimeline> createState() => _TeTimelineState();
@@ -72,15 +77,19 @@ class _TeTimelineState extends State<TeTimeline> {
   int? _activeSnapMs;
   int? _lastHapticSnapMs;
 
+  // The selected video piece (by position in the list) and the piece as it was when its edge drag started.
+  int? _selPiece;
+  VideoPiece? _trimP;
+
   // State of pinch-to-zoom.
   double _pinchBasePps = 30;
   double _pinchAnchorTimeSec = 0;
   double _pinchFocalLocalX = 0;
 
   /// Collect all magnetic snap targets (ms), excluding the currently dragged op's own moving edge.
-  List<int> _snapTargets({String? excludeOpId}) {
+  List<int> _snapTargets({String? excludeOpId, bool skipPieces = false}) {
     final targets = <int>{0, widget.durMs, widget.posMs};
-    for (final p in widget.pieces) {
+    for (final p in skipPieces ? const <VideoPiece>[] : widget.pieces) {
       targets.add(p.startMs);
       targets.add(p.endMs);
     }
@@ -100,11 +109,11 @@ class _TeTimelineState extends State<TeTimeline> {
   }
 
   /// Snap `rawMs` to the nearest target if within `_snapThresholdPx`.
-  int _applySnap(int rawMs, {String? excludeOpId}) {
+  int _applySnap(int rawMs, {String? excludeOpId, bool skipPieces = false}) {
     final thresholdMs = (_snapThresholdPx / _pps * 1000).round();
     int? best;
     int bestDist = thresholdMs + 1;
-    for (final t in _snapTargets(excludeOpId: excludeOpId)) {
+    for (final t in _snapTargets(excludeOpId: excludeOpId, skipPieces: skipPieces)) {
       final d = (rawMs - t).abs();
       if (d <= thresholdMs && d < bestDist) {
         bestDist = d;
@@ -157,6 +166,67 @@ class _TeTimelineState extends State<TeTimeline> {
       HapticFeedback.lightImpact();
     }
     cb(o, s, e, save);
+  }
+
+  void _pieceEdge(bool left, double dx, bool save) {
+    final cb = widget.onTrim;
+    final p = _trimP;
+    final i = _selPiece;
+    if (cb == null || p == null || i == null) return;
+    _acc += dx;
+    final dMs = (_acc / _pps * 1000).round();
+    final dur = math.max(widget.durMs, p.endMs);
+    var s = p.startMs;
+    var e = p.endMs;
+    if (left) {
+      final raw = (p.startMs + dMs).clamp(0, p.endMs - _minLenMs);
+      s = save ? raw : _applySnap(raw, skipPieces: true).clamp(0, p.endMs - _minLenMs);
+    } else {
+      final raw = (p.endMs + dMs).clamp(p.startMs + _minLenMs, dur);
+      e = save ? raw : _applySnap(raw, skipPieces: true).clamp(p.startMs + _minLenMs, dur);
+    }
+    if (save) {
+      _clearSnap();
+      HapticFeedback.lightImpact();
+    }
+    cb(i, s, e, save);
+  }
+
+  /// Two grips on the edges of the selected video piece; drag to cut it shorter or to give back what was cut.
+  List<Widget> _pieceGrips(VideoPiece p, double top) {
+    if (widget.onTrim == null) return const [];
+    final l = p.startMs / 1000 * _pps;
+    final r = math.max(l + 30, p.endMs / 1000 * _pps);
+    Widget grip(bool left) => Positioned(
+          key: ValueKey(left ? 'piece-grip-left' : 'piece-grip-right'),
+          left: (left ? l : r) - _handle / 2,
+          top: top,
+          width: _handle,
+          height: _row - 4,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onHorizontalDragStart: (_) {
+              _trimP = p;
+              _acc = 0;
+              HapticFeedback.lightImpact();
+            },
+            onHorizontalDragUpdate: (d) => _pieceEdge(left, d.delta.dx, false),
+            onHorizontalDragEnd: (_) => _pieceEdge(left, 0, true),
+            onHorizontalDragCancel: _clearSnap,
+            child: Center(
+              child: Container(
+                width: 7,
+                height: _row - 8,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFA3E635),
+                  borderRadius: BorderRadius.circular(3.5),
+                  boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 4)],
+                ),
+              ),
+            ),
+          ),
+        );
+    return [grip(true), grip(false)];
   }
 
   /// Two grips on the edges of the selected effect; drag to make it shorter or longer.
@@ -522,7 +592,19 @@ class _TeTimelineState extends State<TeTimeline> {
                             top: _ruler + 2,
                             color: const Color(0xFF2E6F8E),
                             label: 'Video ${i + 1}',
+                            selected: _selPiece == i && widget.selectedId == null,
+                            onTap: widget.onTrim == null
+                                ? null
+                                : () {
+                                    HapticFeedback.lightImpact();
+                                    setState(() => _selPiece = i);
+                                    widget.onSelect('');
+                                    widget.onSeek(widget.pieces[i].startMs);
+                                  },
                           ),
+                    // Edge grips of the selected video piece.
+                    if (_selPiece case final i? when widget.selectedId == null && i < widget.pieces.length && !widget.pieces[i].freeze)
+                      ..._pieceGrips(widget.pieces[i], _ruler + 2),
                     // Subtitle track.
                     for (final e in subsInWindow(widget.subs, subFrom, subTo))
                       _block(

@@ -775,6 +775,17 @@ class _EditorPanelState extends State<EditorPanel> {
     if (next != null) await _set(_tl.copyWith(pieces: next), msg: 'အပိုင်း ${i + 1} ပြင်ပြီး');
   }
 
+  /// A video piece's edge is dragged on the timeline: shown live, saved when the finger lifts.
+  void _trimPiece(int i, int startMs, int endMs, bool save) {
+    final next = trimPiece(_tl.pieces, i, startMs, endMs, _sourceMs > 0 ? _sourceMs : endMs);
+    if (next == null) return;
+    if (save) {
+      _set(_tl.copyWith(pieces: next));
+    } else {
+      setState(() => _tl = _tl.copyWith(pieces: next));
+    }
+  }
+
   Future<void> _addPiece() async {
     final last = _tl.pieces.isEmpty ? 0 : _tl.pieces.last.endMs;
     final end = _sourceMs > 0 ? (last + 60000 > _sourceMs ? _sourceMs : last + 60000) : last + 60000;
@@ -989,8 +1000,9 @@ class _EditorPanelState extends State<EditorPanel> {
           pieces: _tl.pieces,
           selectedId: _selId,
           onSeek: _seek,
-          onSelect: (id) => setState(() => _selId = id),
+          onSelect: (id) => setState(() => _selId = id.isEmpty ? null : id),
           onResize: (o, s, e, save) => _changeOp(o.copyWith(startMs: s, endMs: e), save),
+          onTrim: _trimPiece,
         ),
         if (_selected case final o? when o.tool == TransformTool.motionGraphics) TeMotionSliders(op: o, onChange: _changeOp),
         if (_selected case final o?)
@@ -1329,8 +1341,9 @@ class _EditorPanelState extends State<EditorPanel> {
                       pieces: _tl.pieces,
                       selectedId: _selId,
                       onSeek: _seek,
-                      onSelect: (id) => setState(() => _selId = id),
+                      onSelect: (id) => setState(() => _selId = id.isEmpty ? null : id),
                       onResize: (o, s, e, save) => _changeOp(o.copyWith(startMs: s, endMs: e), save),
+                      onTrim: _trimPiece,
                     ),
                     // Cover + Add media row matching Concat screenshot
                     Padding(
