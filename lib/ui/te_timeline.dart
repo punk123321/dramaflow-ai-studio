@@ -174,19 +174,19 @@ class _TeTimelineState extends State<TeTimeline> {
     final cb = widget.onResize;
     if (cb == null) return;
     final len = _dragE - _dragS;
-    final dur = math.max(widget.durMs, len);
+    final maxStart = math.max(0, math.max(widget.durMs, len) - len);
+    int fit(int v) => math.min(math.max(v, 0), maxStart);
     _acc += dx;
     final dMs = (_acc / _pps * 1000).round();
-    var s = (_dragS + dMs).clamp(0, math.max(0, dur - len));
+    int s = fit(_dragS + dMs);
     if (!save) {
       final snapped = _applySnap(s, excludeOpId: o.id);
       if (snapped != s) {
-        s = snapped;
+        s = fit(snapped);
       } else {
         final end = _applySnap(s + len, excludeOpId: o.id);
-        if (end != s + len) s = end - len;
+        if (end != s + len) s = fit(end - len);
       }
-      s = s.clamp(0, math.max(0, dur - len));
     } else {
       _clearSnap();
       HapticFeedback.lightImpact();
