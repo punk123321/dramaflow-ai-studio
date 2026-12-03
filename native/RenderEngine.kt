@@ -386,13 +386,15 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
             val p = pieces.getJSONObject(i)
             if (p.optInt("f", 0) == 1) {
                 // Held still frame: take the picture from the original, show it for a while.
-                val file = extractFrame(videoUri, p.getLong("s"))
-                validatePicture(file, "Freeze Frame")
+                // A picture made by the app (the on-phone Dhamma video) is held instead of a frame of the video.
+                val stillPath = job.optString("stillImage", "")
+                val file = if (stillPath.isNotEmpty()) File(stillPath) else extractFrame(videoUri, p.getLong("s"))
+                validatePicture(file, if (stillPath.isNotEmpty()) "နောက်ခံပုံ" else "Freeze Frame")
                 val holdUs = (p.getLong("e") - p.getLong("s")) * 1000L
                 // Say it is a JPEG picture, so it is not guessed from the file name.
                 val stillItem = MediaItem.Builder()
                     .setUri(Uri.fromFile(file))
-                    .setMimeType(MimeTypes.IMAGE_JPEG)
+                    .setMimeType(if (file.name.endsWith(".png", ignoreCase = true)) MimeTypes.IMAGE_PNG else MimeTypes.IMAGE_JPEG)
                     .setImageDurationMs((p.getLong("e") - p.getLong("s")))
                     .build()
                 val still = EditedMediaItem.Builder(stillItem)
@@ -768,7 +770,7 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
      * that cannot be read is named in the error instead of a vague loader error.
      */
     private fun checkInputs(job: JSONObject) {
-        probe("မူရင်းဗီဒီယို", job.getString("videoUri"), true)
+        if (job.optString("stillImage", "").isEmpty()) probe("မူရင်းဗီဒီယို", job.getString("videoUri"), true)
         val lanes = job.optJSONArray("voiceLanes") ?: JSONArray()
         for (l in 0 until lanes.length()) {
             val lane = lanes.getJSONArray(l)
