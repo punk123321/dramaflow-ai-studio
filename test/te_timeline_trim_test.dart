@@ -1,4 +1,5 @@
 import 'package:aistudio/core/timeline.dart';
+import 'package:aistudio/core/transformative_plan.dart';
 import 'package:aistudio/ui/te_timeline.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -53,5 +54,43 @@ void main() {
     expect(calls.last[1] as int, lessThan(2000));
     expect(calls.last[1] as int, greaterThanOrEqualTo(0));
     expect(calls.last[2], 12000); // the end is not touched
+  });
+
+  testWidgets('a selected effect can be dragged to another time and keeps its length', (tester) async {
+    final calls = <List<Object>>[];
+    String? selected;
+    const op = TransformOp(id: 'a', tool: TransformTool.motionGraphics, startMs: 1000, endMs: 4000, params: {'kind': 'box'});
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: StatefulBuilder(
+          builder: (context, setState) => SizedBox(
+            width: 400,
+            child: TeTimeline(
+              durMs: 20000,
+              posMs: 0,
+              playing: false,
+              ops: const [op],
+              subs: const [],
+              pieces: const [VideoPiece(0, 20000)],
+              selectedId: selected,
+              onSeek: (_) {},
+              onSelect: (id) => setState(() => selected = id.isEmpty ? null : id),
+              onResize: (o, s, e, save) => calls.add([s, e, save]),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pump();
+    await tester.tap(find.text('Box'));
+    await tester.pump();
+    await tester.drag(find.text('Box'), const Offset(90, 0)); // 90 px = 3 s at 30 px/s
+    await tester.pump();
+    expect(calls, isNotEmpty);
+    expect(calls.last[2], true);
+    final s = calls.last[0] as int;
+    final e = calls.last[1] as int;
+    expect(e - s, 3000); // same length
+    expect(s, greaterThan(2000)); // moved later
   });
 }

@@ -472,9 +472,15 @@ class _EditorPanelState extends State<EditorPanel> {
       builder: (ctx) => SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
-          child: Wrap(spacing: 12, runSpacing: 14, children: [
-            thumb(ctx, 0, 'Plain', 0xFFFFFFFF),
-            for (final t in frameTemplates) thumb(ctx, t.id, t.name, t.defaultColor),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            const Padding(
+              padding: EdgeInsets.only(bottom: 12),
+              child: Text('Border', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            ),
+            Wrap(spacing: 12, runSpacing: 14, children: [
+              thumb(ctx, 0, 'Plain', 0xFFFFFFFF),
+              for (final t in frameTemplates) thumb(ctx, t.id, t.name, t.defaultColor),
+            ]),
           ]),
         ),
       ),
@@ -538,7 +544,7 @@ class _EditorPanelState extends State<EditorPanel> {
         tool('Box', Icons.crop_square, () => _quickAdd(mg, kind: 'box')),
         tool('Circle', Icons.circle_outlined, () => _quickAdd(mg, kind: 'circle')),
         tool('Spot', Icons.highlight_alt, () => _quickAdd(mg, kind: 'spot')),
-        tool('Frame', Icons.filter_frames, _frames),
+        tool('Border', Icons.filter_frames, _frames),
         tool('Sticker', Icons.emoji_emotions_outlined, _stickers),
       ],
       'edit': [
@@ -1304,8 +1310,9 @@ class _EditorPanelState extends State<EditorPanel> {
             ),
 
           // 2. PREVIEW STAGE (Pure Black Canvas)
-          Expanded(
-            flex: 4,
+          // The preview keeps one fixed height (a share of the screen); only the timeline below grows or shrinks.
+          SizedBox(
+            height: (MediaQuery.of(context).size.height * 0.34).clamp(170.0, 340.0),
             child: Container(
               color: Colors.black,
               alignment: Alignment.center,
@@ -1365,7 +1372,7 @@ class _EditorPanelState extends State<EditorPanel> {
 
           // 4. TIMELINE + COVER / + ADD MEDIA AREA
           Expanded(
-            flex: 5,
+            flex: 1,
             child: Container(
               color: bg,
               padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -2191,7 +2198,7 @@ class _EditorPanelState extends State<EditorPanel> {
     if (_concatTab == 'stickers') {
       return Wrap(spacing: 8, runSpacing: 8, children: [
         _concatChipBtn('Emoji Sticker', Icons.emoji_emotions_outlined, _stickers),
-        _concatChipBtn('Frames', Icons.filter_frames, _frames),
+        _concatChipBtn('Border', Icons.filter_frames, _frames),
         _concatChipBtn('Arrow', Icons.arrow_forward, () => _quickAdd(mg, kind: 'arrow')),
         _concatChipBtn('Box', Icons.crop_square, () => _quickAdd(mg, kind: 'box')),
         _concatChipBtn('Circle', Icons.circle_outlined, () => _quickAdd(mg, kind: 'circle')),

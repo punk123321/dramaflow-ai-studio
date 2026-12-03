@@ -168,6 +168,32 @@ class _TeTimelineState extends State<TeTimeline> {
     cb(o, s, e, save);
   }
 
+  /// Drag the whole selected effect to another time (keeps its length); its edges snap to the neighbours' edges so one
+  /// effect can be put right after another. The same callback as the edge grips carries the new range.
+  void _move(TransformOp o, double dx, bool save) {
+    final cb = widget.onResize;
+    if (cb == null) return;
+    final len = _dragE - _dragS;
+    final dur = math.max(widget.durMs, len);
+    _acc += dx;
+    final dMs = (_acc / _pps * 1000).round();
+    var s = (_dragS + dMs).clamp(0, math.max(0, dur - len));
+    if (!save) {
+      final snapped = _applySnap(s, excludeOpId: o.id);
+      if (snapped != s) {
+        s = snapped;
+      } else {
+        final end = _applySnap(s + len, excludeOpId: o.id);
+        if (end != s + len) s = end - len;
+      }
+      s = s.clamp(0, math.max(0, dur - len));
+    } else {
+      _clearSnap();
+      HapticFeedback.lightImpact();
+    }
+    cb(o, s, s + len, save);
+  }
+
   void _pieceEdge(bool left, double dx, bool save) {
     final cb = widget.onTrim;
     final p = _trimP;
@@ -413,6 +439,9 @@ class _TeTimelineState extends State<TeTimeline> {
     required Color color,
     required String label,
     VoidCallback? onTap,
+    GestureDragStartCallback? onDragStart,
+    GestureDragUpdateCallback? onDragUpdate,
+    GestureDragEndCallback? onDragEnd,
     bool selected = false,
     double opacity = 1,
     Color textColor = Colors.white,
@@ -426,6 +455,9 @@ class _TeTimelineState extends State<TeTimeline> {
         ignoring: onTap == null,
         child: GestureDetector(
           onTap: onTap,
+          onHorizontalDragStart: onDragStart,
+          onHorizontalDragUpdate: onDragUpdate,
+          onHorizontalDragEnd: onDragEnd,
           child: Opacity(
             opacity: opacity,
             child: Container(
@@ -630,6 +662,17 @@ class _TeTimelineState extends State<TeTimeline> {
                           widget.onSelect(o.id);
                           widget.onSeek(o.startMs);
                         },
+                        // Only the selected effect can be dragged (a drag on the others scrolls the timeline).
+                        onDragStart: widget.selectedId == o.id && widget.onResize != null
+                            ? (_) {
+                                _dragS = o.startMs;
+                                _dragE = o.endMs;
+                                _acc = 0;
+                                HapticFeedback.lightImpact();
+                              }
+                            : null,
+                        onDragUpdate: widget.selectedId == o.id && widget.onResize != null ? (d) => _move(o, d.delta.dx, false) : null,
+                        onDragEnd: widget.selectedId == o.id && widget.onResize != null ? (_) => _move(o, 0, true) : null,
                       ),
                     // Edge grips of the selected effect.
                     for (final o in widget.ops)
