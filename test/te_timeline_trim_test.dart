@@ -93,4 +93,33 @@ void main() {
     expect(e - s, 3000); // same length
     expect(s, greaterThan(2000)); // moved later
   });
+
+  testWidgets('an effect that covers the whole video is not drawn on the timeline', (tester) async {
+    const shown = TransformOp(id: 'a', tool: TransformTool.motionGraphics, startMs: 1000, endMs: 4000, params: {'kind': 'box'});
+    const whole = TransformOp(id: 'b', tool: TransformTool.motionGraphics, startMs: 0, endMs: 20000, params: {'kind': 'circle', 'whole': true});
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(
+        body: SizedBox(
+          width: 400,
+          child: TeTimeline(
+            durMs: 20000,
+            posMs: 0,
+            playing: false,
+            ops: [shown, whole],
+            subs: [],
+            pieces: [VideoPiece(0, 20000)],
+            selectedId: null,
+            onSeek: _noSeek,
+            onSelect: _noSelect,
+          ),
+        ),
+      ),
+    ));
+    await tester.pump();
+    expect(find.text('Box'), findsOneWidget);
+    expect(find.text('Circle'), findsNothing);
+  });
 }
+
+void _noSeek(int _) {}
+void _noSelect(String _) {}

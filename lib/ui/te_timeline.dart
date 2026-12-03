@@ -71,6 +71,9 @@ class _TeTimelineState extends State<TeTimeline> {
   static const _snapThresholdPx = 10.0;
 
   // State of an edge drag.
+  /// Effects that cover the whole video (picked from the Effects / Filters / Audio tabs) are not drawn on the timeline.
+  List<TransformOp> get _shownOps => [for (final o in widget.ops) if (o.params['whole'] != true) o];
+
   int _dragS = 0;
   int _dragE = 0;
   double _acc = 0;
@@ -93,7 +96,7 @@ class _TeTimelineState extends State<TeTimeline> {
       targets.add(p.startMs);
       targets.add(p.endMs);
     }
-    for (final o in widget.ops) {
+    for (final o in _shownOps) {
       if (o.id == excludeOpId) continue;
       targets.add(o.startMs);
       targets.add(o.endMs);
@@ -484,7 +487,7 @@ class _TeTimelineState extends State<TeTimeline> {
   @override
   Widget build(BuildContext context) {
     final dur = widget.durMs > 0 ? widget.durMs : 1000;
-    final lanes = assignLanes(widget.ops);
+    final lanes = assignLanes(_shownOps);
     final base = _ruler + _row + _row;
     final height = base + lanes.count * _row + 6;
     final step = _tickStep();
@@ -647,7 +650,7 @@ class _TeTimelineState extends State<TeTimeline> {
                         label: e.text.replaceAll('\n', ' '),
                       ),
                     // Effect rows.
-                    for (final o in widget.ops)
+                    for (final o in _shownOps)
                       _block(
                         left: o.startMs / 1000 * _pps,
                         width: math.max(30, (o.endMs - o.startMs) / 1000 * _pps),
@@ -675,7 +678,7 @@ class _TeTimelineState extends State<TeTimeline> {
                         onDragEnd: widget.selectedId == o.id && widget.onResize != null ? (_) => _move(o, 0, true) : null,
                       ),
                     // Edge grips of the selected effect.
-                    for (final o in widget.ops)
+                    for (final o in _shownOps)
                       if (widget.selectedId == o.id) ..._grips(o, base + (lanes.lane[o.id] ?? 0) * _row + 2),
                     // Active magnetic snap guide line.
                     if (_activeSnapMs != null)

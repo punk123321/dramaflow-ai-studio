@@ -159,13 +159,20 @@ class _EditorPanelState extends State<EditorPanel> {
   /// look, blur, flip, vignette); if not, it is a preview-only placeholder that the export skips and says so.
   void _applyConcat(ConcatEffectItem item, double pct) {
     final sel = _selected;
+    // Effects, filters and audio effects cover the whole video; a transition sits on a cut.
+    final String? group = item.kind == 'transition' ? null : item.kind;
+    // Tapping the one that is already on takes it off again.
+    if (group != null && _isWhole(sel) && sel!.params['concatId'] == item.id) {
+      _removeWhole(sel.id);
+      return;
+    }
     final plan = concatExportPlan(item.id, item.kind, pct);
     if (plan == null) {
       final params = concatPreviewOnlyParams(item.id, item.kind, pct);
-      if (sel != null && sel.tool == TransformTool.motionGraphics && isPreviewOnlyOp(sel)) {
+      if (sel != null && sel.tool == TransformTool.motionGraphics && isPreviewOnlyOp(sel) && (group == null || (_isWhole(sel) && sel.params['wholeGroup'] == group))) {
         _changeOp(sel.copyWith(params: {...sel.params, ...params}), true);
       } else {
-        _quickAdd(TransformTool.motionGraphics, kind: 'tint', extra: params);
+        _quickAdd(TransformTool.motionGraphics, kind: 'tint', extra: params, wholeGroup: group);
       }
       return;
     }
@@ -173,12 +180,13 @@ class _EditorPanelState extends State<EditorPanel> {
     final reuse = sel != null &&
         sel.tool == plan.tool &&
         (plan.tool != TransformTool.motionGraphics || sel.params['concatId'] != null) &&
-        isAudioFxOp(sel) == (plan.params['audioFx'] is String);
+        isAudioFxOp(sel) == (plan.params['audioFx'] is String) &&
+        (group == null || (_isWhole(sel) && sel.params['wholeGroup'] == group));
     if (reuse) {
       final merged = {...sel.params, ...plan.params}..remove('previewOnly');
       _changeOp(_withSpan(sel.copyWith(params: merged), plan.spanMs), true);
     } else {
-      _quickAdd(plan.tool, kind: plan.spanMs != null ? 'flash' : (plan.tool == TransformTool.motionGraphics ? '${plan.params['kind']}' : ''), extra: plan.params, spanMs: plan.spanMs);
+      _quickAdd(plan.tool, kind: plan.spanMs != null ? 'flash' : (plan.tool == TransformTool.motionGraphics ? '${plan.params['kind']}' : ''), extra: plan.params, spanMs: plan.spanMs, wholeGroup: group);
     }
   }
 
@@ -367,7 +375,7 @@ class _EditorPanelState extends State<EditorPanel> {
 
   /// One tap adds an effect at the playhead with sensible values and selects
   /// it, so it can be adjusted right under the preview.
-  void _quickAdd(TransformTool tool, {String kind = '', String text = '', Map<String, Object?>? extra, int? spanMs}) {
+  void _quickAdd(TransformTool tool, {String kind = '', String text = '', Map<String, Object?>? extra, int? spanMs, String? wholeGroup}) {
     final pos = _posMs < 0 ? 0 : _posMs;
     final vd = _vc?.value.duration.inMilliseconds ?? 0;
     final dur = vd > 0 ? vd : _sourceMs;
@@ -424,6 +432,15 @@ class _EditorPanelState extends State<EditorPanel> {
         from = e - spanMs < 0 ? 0 : e - spanMs;
       }
     }
+    // An effect / filter / audio effect from the tabs covers the whole video and is not drawn on the timeline; the next
+    // pick of the same group replaces it (so it can be tried one after another in the preview).
+    var keep = _plan.ops;
+    if (wholeGroup != null) {
+      params = {...params, 'whole': true, 'wholeGroup': wholeGroup};
+      from = 0;
+      e = dur > 0 ? dur : pos + 5000;
+      keep = [for (final o in _plan.ops) if (!(o.params['whole'] == true && o.params['wholeGroup'] == wholeGroup)) o];
+    }
     final op = TransformOp(
       id: DateTime.now().microsecondsSinceEpoch.toString(),
       tool: tool,
@@ -433,7 +450,15 @@ class _EditorPanelState extends State<EditorPanel> {
       status: OpStatus.approved,
     );
     setState(() => _selId = op.id);
-    _setPlan(_plan.copyWith(ops: [..._plan.ops, op]));
+    _setPlan(_plan.copyWith(ops: [...keep, op]));
+  }
+
+  bool _isWhole(TransformOp? o) => o != null && o.params['whole'] == true;
+
+  /// Takes a whole-video effect off again.
+  void _removeWhole(String id) {
+    if (_selId == id) setState(() => _selId = null);
+    _setPlan(_plan.removeOp(id));
   }
 
   static const _wholeVideo = {'frame', 'vignette', 'tint', 'bars', 'shade', 'texture'};
@@ -1684,10 +1709,12 @@ class _EditorPanelState extends State<EditorPanel> {
     final sub = _currentSubtitle;
 
     Widget video = VideoPlayer(c);
-    final activeConcatId = sel?.params['concatId'] as String?;
-    final activeConcatKind = (sel?.params['concatKind'] as String?) ?? 'effect';
-    final activeConcatPct = ((sel?.params['intensity'] as num?) ?? 50).toDouble();
-    final fxState = (sel != null && activeConcatId != null && isPreviewOnlyOp(sel) && opsAt([sel], _posMs).isNotEmpty)
+    // The selected preview-only effect, else the one that covers the whole video (it stays on after deselecting).
+    final fxOp = (sel != null && isPreviewOnlyOp(sel)) ? sel : _plan.ops.where((o) => _isWhole(o) && isPreviewOnlyOp(o)).firstOrNull;
+    final activeConcatId = fxOp?.params['concatId'] as String?;
+    final activeConcatKind = (fxOp?.params['concatKind'] as String?) ?? 'effect';
+    final activeConcatPct = ((fxOp?.params['intensity'] as num?) ?? 50).toDouble();
+    final fxState = (fxOp != null && activeConcatId != null && opsAt([fxOp], _posMs).isNotEmpty)
         ? ConcatEffectEngine.evaluate(
             effectId: activeConcatId,
             kind: activeConcatKind,
@@ -1848,17 +1875,48 @@ class _EditorPanelState extends State<EditorPanel> {
                 : audioOp
                     ? 'အသံ effect က export လုပ်တဲ့ ဗီဒီယိုထဲမှာပဲ ပါမယ်၊ editor ထဲမှာ မကြားရပါဘူး (preview မှာ အသံ မပြောင်းပါ)။'
                     : _concatTab == 'audio'
-                        ? 'Audio FX ၂၄ ခု က export ထဲ ပါမယ် (Normalize Loudness မပါသေးပါ)။ ဘယ်အပိုင်းမှာ ထည့်မလဲ ဗီဒီယိုအပိုင်းကို timeline မှာ ရွေးပြီး ရွေးပါ၊ ဖုန်းပေါ်မှာ ကိုယ်တိုင် နားထောင်ပြီး စစ်ပါ။'
+                        ? 'Audio FX ၂၄ ခု က export ထဲ ပါမယ် (Normalize Loudness မပါသေးပါ)။ ရွေးလိုက်ရင် ဗီဒီယိုတစ်ခုလုံး (အစ→အဆုံး) မှာ သက်ရောက်မယ်၊ တခြားဟာ ထပ်ရွေးရင် အစားထိုးမယ်၊ ရွေးထားတာကို ထပ်နှိပ်ရင် ပြန်ဖြုတ်မယ်။ ဖုန်းပေါ်မှာ ကိုယ်တိုင် နားထောင်ပြီး စစ်ပါ။'
                         : (_concatTab == 'transitions'
                     ? 'Fade to Black / White၊ Flash၊ Film Burn၊ Light Leak Flash၊ Light Leak (၆ ခု) က export ထဲ ပါမယ် (ဖြတ်တဲ့နေရာမှာ အရောင်ထဲ ဝင်ပြီး ပြန်ထွက်တာ၊ strength နဲ့ အရှည်ညှိ)။ ကျန်တဲ့ (👁) Dissolve၊ Wipe၊ Push၊ Spin စတာတွေက shot နှစ်ခု တစ်ပြိုင်နက် လိုလို့ preview ပဲ။'
                     : 'အပေါ်မှာ 👁 မပါတဲ့ ဟာတွေက export ထဲ ပါမယ် (Filter အားလုံး၊ Mirror၊ Gaussian Blur၊ Contrast၊ Exposure၊ Saturation၊ White Balance၊ Vignette၊ Shake၊ Impact၊ Zoom Pulse၊ Glitch၊ Flash၊ Flicker၊ Strobe စသည်)။ 👁 ပါတာတွေက preview ပဲ။ Concat ရဲ့ မူရင်းနဲ့ အတိအကျ မတူဘဲ ခန့်မှန်းထားတဲ့ look/လှုပ်ရှားမှုပါ။'),
             style: TextStyle(color: only ? DfColors.warn : Colors.white60, fontSize: 11.5),
           ),
         ),
+        _wholeChips(),
         body,
       ]);
     }
     return body;
+  }
+
+  /// The effects / filters / audio effects that cover the whole video (they are not on the timeline): tap one to adjust
+  /// its strength, the x takes it off.
+  Widget _wholeChips() {
+    final whole = [for (final o in _plan.ops) if (_isWhole(o)) o];
+    if (whole.isEmpty) return const SizedBox.shrink();
+    String nameOf(TransformOp o) {
+      final id = o.params['concatId'];
+      for (final it in ConcatEffectsCatalogue.byTab('All')) {
+        if (it.id == id) return it.name;
+      }
+      return 'Effect';
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        const Text('တစ်ခုလုံးမှာ:', style: TextStyle(color: Colors.white54, fontSize: 11.5)),
+        for (final o in whole)
+          InputChip(
+            key: ValueKey('whole-${o.id}'),
+            label: Text(nameOf(o), style: const TextStyle(fontSize: 12)),
+            selected: _selId == o.id,
+            onPressed: () => setState(() => _selId = o.id),
+            onDeleted: () => _removeWhole(o.id),
+            visualDensity: VisualDensity.compact,
+          ),
+      ]),
+    );
   }
 
   Widget _concatBar(String initTab) {
@@ -2298,10 +2356,12 @@ class _EditorPanelState extends State<EditorPanel> {
     final pos = _posMs < 0 ? 0 : (dur > 0 && _posMs > dur ? dur : _posMs);
 
     Widget video = VideoPlayer(c);
-    final activeConcatId = sel?.params['concatId'] as String?;
-    final activeConcatKind = (sel?.params['concatKind'] as String?) ?? 'effect';
-    final activeConcatPct = ((sel?.params['intensity'] as num?) ?? 50).toDouble();
-    final fxState = (sel != null && activeConcatId != null && isPreviewOnlyOp(sel) && opsAt([sel], _posMs).isNotEmpty)
+    // The selected preview-only effect, else the one that covers the whole video (it stays on after deselecting).
+    final fxOp = (sel != null && isPreviewOnlyOp(sel)) ? sel : _plan.ops.where((o) => _isWhole(o) && isPreviewOnlyOp(o)).firstOrNull;
+    final activeConcatId = fxOp?.params['concatId'] as String?;
+    final activeConcatKind = (fxOp?.params['concatKind'] as String?) ?? 'effect';
+    final activeConcatPct = ((fxOp?.params['intensity'] as num?) ?? 50).toDouble();
+    final fxState = (fxOp != null && activeConcatId != null && opsAt([fxOp], _posMs).isNotEmpty)
         ? ConcatEffectEngine.evaluate(
             effectId: activeConcatId,
             kind: activeConcatKind,
