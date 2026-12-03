@@ -18,7 +18,7 @@ void main() {
   });
 
   testWidgets('the picture becomes a PNG of the chosen size', (tester) async {
-    final bytes = await tester.runAsync(() => renderDhammaCardPng(const DhammaCardSpec(title: 'A very long title ' * 12, speaker: 'S', shape: DhammaShape.tall), null));
+    final bytes = await tester.runAsync(() => renderDhammaCardPng(DhammaCardSpec(title: 'A very long title ' * 12, speaker: 'S', shape: DhammaShape.tall), null));
     expect(bytes, isNotNull);
     // PNG signature.
     expect(bytes!.sublist(0, 8), [137, 80, 78, 71, 13, 10, 26, 10]);
