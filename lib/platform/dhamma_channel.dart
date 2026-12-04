@@ -22,4 +22,10 @@ class DhammaChannel {
   /// Saves [bytes] into Downloads. Throws a [PlatformException] with code `use_export` on Android 9 and older.
   static Future<String?> saveBytes(Uint8List bytes, String name, String mime) =>
       _channel.invokeMethod<String>('saveBytesToDownloads', {'bytes': bytes, 'name': name, 'mime': mime});
+
+  /// [length] bytes of a picked file (a `content://` link) from [offset], for the upload to Colab. Shorter at the end of the file.
+  static Future<Uint8List> readUriChunk(String uri, int offset, int length) async {
+    final r = await _channel.invokeMethod<Uint8List>('readUriChunk', {'uri': uri, 'offset': offset, 'length': length});
+    return r ?? Uint8List(0);
+  }
 }

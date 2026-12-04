@@ -179,6 +179,19 @@ class MainActivity : FlutterActivity() {
                         call.argument<String>("name") ?: "download",
                         call.argument<String>("mime") ?: ""
                     )
+                    "readUriChunk" -> {
+                        val u = call.argument<String>("uri") ?: ""
+                        val off = (call.argument<Number>("offset") ?: 0).toLong()
+                        val len = (call.argument<Number>("length") ?: 0).toInt()
+                        worker.execute {
+                            try {
+                                val data = readUriChunk(u, off, len)
+                                runOnUiThread { result.success(data) }
+                            } catch (e: Exception) {
+                                runOnUiThread { result.error("read_failed", e.message ?: e.toString(), null) }
+                            }
+                        }
+                    }
                     "deleteFile" -> {
                         val f = File(call.argument<String>("path") ?: "")
                         val ok = f.absolutePath.startsWith(File(filesDir, "audio").absolutePath) && f.delete()
@@ -193,6 +206,23 @@ class MainActivity : FlutterActivity() {
      * Copies the picked video into the cache so it can be uploaded (the app
      * cannot read a content:// link as a file). The original is only read.
      */
+    /** Reads up to [length] bytes of a picked file from [offset] (the app uploads big sermons piece by piece). The file is only read. */
+    private fun readUriChunk(uri: String, offset: Long, length: Int): ByteArray {
+        if (length <= 0 || length > 16 * 1024 * 1024) throw IllegalArgumentException("Bad piece size")
+        val pfd = contentResolver.openFileDescriptor(Uri.parse(uri), "r") ?: throw IllegalStateException("Cannot open the file")
+        return pfd.use { p ->
+            java.io.FileInputStream(p.fileDescriptor).use { input ->
+                val ch = input.channel
+                ch.position(offset)
+                val buf = java.nio.ByteBuffer.allocate(length)
+                while (buf.hasRemaining()) {
+                    if (ch.read(buf) < 0) break
+                }
+                buf.array().copyOf(buf.position())
+            }
+        }
+    }
+
     private fun copyVideo(result: MethodChannel.Result, uri: String) {
         worker.execute {
             try {

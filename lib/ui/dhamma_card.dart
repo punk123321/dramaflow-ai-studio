@@ -136,9 +136,9 @@ Future<ui.Image?> loadDhammaPhoto(String path) async {
 }
 
 /// The picture as PNG bytes, at the size of the chosen shape.
-Future<List<int>> renderDhammaCardPng(DhammaCardSpec spec, ui.Image? photo) async {
-  final w = spec.shape.width;
-  final h = spec.shape.height;
+Future<List<int>> renderDhammaCardPng(DhammaCardSpec spec, ui.Image? photo, {double scale = 1}) async {
+  final w = (spec.shape.width * scale).round();
+  final h = (spec.shape.height * scale).round();
   final rec = ui.PictureRecorder();
   final canvas = Canvas(rec, Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()));
   DhammaCardPainter(spec, photo).paint(canvas, Size(w.toDouble(), h.toDouble()));

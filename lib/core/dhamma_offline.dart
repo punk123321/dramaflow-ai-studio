@@ -70,14 +70,17 @@ String dhammaTitleFromFile(String fileName) {
   return s;
 }
 
-/// A file name that is safe on every phone: letters, digits, `_` and `-` only, never empty, with the date so a second
-/// video never replaces the first.
-String dhammaFileName(String title, DateTime now) {
+/// The title made safe for a file name: letters, digits and `_` only (Burmese letters are dropped), never empty.
+String dhammaSlug(String title) {
   var slug = title.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_').replaceAll(RegExp(r'^_+|_+$'), '');
   if (slug.length > 24) slug = slug.substring(0, 24).replaceAll(RegExp(r'_+$'), '');
-  if (slug.isEmpty) slug = 'sermon';
+  return slug.isEmpty ? 'sermon' : slug;
+}
+
+/// A file name that is safe on every phone, with the date so a second video never replaces the first.
+String dhammaFileName(String title, DateTime now) {
   String two(int n) => n < 10 ? '0$n' : '$n';
-  return 'dhamma_${slug}_${now.year}${two(now.month)}${two(now.day)}_${two(now.hour)}${two(now.minute)}';
+  return 'dhamma_${dhammaSlug(title)}_${now.year}${two(now.month)}${two(now.day)}_${two(now.hour)}${two(now.minute)}';
 }
 
 /// About how many bytes the file will have: the picture costs almost nothing, the sound (AAC) is most of it.
