@@ -267,7 +267,7 @@ class _DhammaOfflineScreenState extends State<DhammaOfflineScreen> {
                             testing = false;
                             msg = result;
                           });
-                          if ((result ?? '').startsWith('✅')) await _check();
+                          if (result.startsWith('✅')) await _check();
                         },
                   child: Text(testing ? 'စမ်းနေတယ်…' : 'စမ်းပြီး သိမ်းမယ်'),
                 ),
