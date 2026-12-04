@@ -244,4 +244,44 @@ class DhammaApi {
       throw DhammaApiException('Download error: ${e.message}');
     }
   }
+  /// Bytes of a GET on the server (a background picture, a stored preacher photo), or null when it is not there.
+  Future<Uint8List?> _bytes(String path, {Map<String, String>? query}) async {
+    try {
+      final r = await _open('GET', path, query: query);
+      final resp = await r.close().timeout(const Duration(seconds: 30));
+      if (resp.statusCode != 200) {
+        await resp.drain<void>();
+        return null;
+      }
+      final b = BytesBuilder(copy: false);
+      await for (final part in resp) {
+        b.add(part);
+      }
+      return b.takeBytes();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// A file the server shows under `/assets/` (the 20 background pictures).
+  Future<Uint8List?> fetchAsset(String name) => _bytes('/assets/$name');
+
+  /// A file on the server's disk or Drive (`/api/stream?path=`), e.g. a stored preacher photo.
+  Future<Uint8List?> fetchStream(String serverPath) => _bytes('/api/stream', query: {'path': serverPath});
+
+  /// The preacher photos stored on the server (Drive `DhammaStudioHub/Sayadaws`).
+  Future<List<({String name, String path})>> sayadaws() async {
+    final j = await _ok('GET', '/api/sayadaws');
+    final items = j['items'];
+    if (items is! List) return const [];
+    return [
+      for (final e in items)
+        if (e is Map && e['name'] is String && e['path'] is String) (name: e['name'] as String, path: e['path'] as String),
+    ];
+  }
+
+  /// Sends a test message through the person's Telegram bot (`/api/telegram/test`). Throws with the server's reason.
+  Future<void> telegramTest(String token, String chatId) async {
+    await _ok('POST', '/api/telegram/test', json: {'bot_token': token.trim(), 'chat_id': chatId.trim()});
+  }
 }

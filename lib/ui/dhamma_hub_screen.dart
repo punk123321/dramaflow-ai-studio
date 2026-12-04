@@ -14,7 +14,6 @@ import '../platform/audio_channel.dart';
 import '../platform/dhamma_channel.dart';
 import '../platform/dhamma_url_client.dart';
 import '../platform/handoff_channel.dart';
-import 'dhamma_offline_screen.dart';
 
 /// Dhamma Studio Hub Pro: the user's own web app (served from their Colab through a Cloudflare tunnel) shown full screen.
 /// The page itself is not redrawn here, so it looks and works exactly as in a browser. This screen only adds what a phone
@@ -239,11 +238,6 @@ class _DhammaHubScreenState extends State<DhammaHubScreen> {
         appBar: AppBar(
           title: const Text('Dhamma Studio Hub'),
           actions: [
-            IconButton(
-              tooltip: 'ဖုန်းပေါ်မှာပဲ ထုတ် (Offline)',
-              icon: const Icon(Icons.phone_android_rounded),
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DhammaOfflineScreen())),
-            ),
             IconButton(tooltip: 'Server လိပ်စာ', icon: Icon(_bar ? Icons.keyboard_arrow_up_rounded : Icons.link_rounded), onPressed: () => setState(() => _bar = !_bar)),
             IconButton(tooltip: 'Reload', icon: const Icon(Icons.refresh_rounded), onPressed: _url == null ? null : _reload),
           ],

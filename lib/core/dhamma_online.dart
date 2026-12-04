@@ -53,6 +53,7 @@ class DhammaAudioOptions {
 }
 
 /// Body of `POST /api/export`. [pngBase64] is the picture made on the phone (the server only needs to put the sound under it).
+/// [size] (width, height) replaces the 720p / 1080p of [shape] when the person chose a size on the Export page.
 Map<String, Object?> buildDhammaExportBody({
   required String serverAudioPath,
   required String pngBase64,
@@ -63,13 +64,26 @@ Map<String, Object?> buildDhammaExportBody({
   DhammaAudioOptions audio = const DhammaAudioOptions(),
   String? srtPath,
   bool saveToDrive = false,
+  (int, int)? size,
+  String mode = 'static',
+  int? previewSeconds,
+  String? clipStart,
+  String? clipEnd,
+  String ticker = '',
+  String? bgmPath,
+  double bgmVolume = 0.12,
+  String? telegramToken,
+  String? telegramChatId,
+  bool telegramMedia = true,
 }) {
-  final (w, h) = dhammaSize(shape, hd);
+  final (w, h) = size ?? dhammaSize(shape, hd);
+  String? clean(String? v) => v == null || v.trim().isEmpty ? null : v.trim();
+  final tg = clean(telegramToken), chat = clean(telegramChatId);
   return {
     'audio_path': serverAudioPath,
     'width': w,
     'height': h,
-    'mode': 'static',
+    'mode': mode,
     'full_png': 'data:image/png;base64,$pngBase64',
     'normalize_audio': audio.normalize,
     'denoise_audio': audio.denoise,
@@ -81,6 +95,12 @@ Map<String, Object?> buildDhammaExportBody({
     'title_slug': 'dhamma_${dhammaSlug(title)}',
     'speaker_name': speaker.trim(),
     if (srtPath != null && srtPath.isNotEmpty) 'srt_path': srtPath,
+    if (previewSeconds != null) 'preview_seconds': previewSeconds,
+    if (clean(clipStart) != null) 'clip_start': clean(clipStart),
+    if (clean(clipEnd) != null) 'clip_end': clean(clipEnd),
+    if (ticker.trim().isNotEmpty) 'ticker_text': ticker.trim(),
+    if (bgmPath != null && bgmPath.isNotEmpty) ...{'bgm_path': bgmPath, 'bgm_volume': bgmVolume},
+    if (tg != null && chat != null) ...{'telegram_bot_token': tg, 'telegram_chat_id': chat, 'telegram_send_media': telegramMedia},
   };
 }
 
@@ -189,7 +209,7 @@ class DhammaHealth {
 /// Words for the status badge in the top bar.
 String dhammaBadge(DhammaHealth? h, {bool checking = false}) {
   if (checking) return '⏳ စစ်နေတယ်…';
-  return h == null ? '🟡 Offline (ဖုန်းထဲမှာပဲ)' : '🟢 Online (${h.label})';
+  return h == null ? '🟡 Offline (Local Mode)' : '🟢 Online (${h.label})';
 }
 
 /// The error text of a server reply (FastAPI puts it in `detail`), shortened. Empty body gives the status code.
