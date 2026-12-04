@@ -1166,7 +1166,7 @@ class _DhammaOfflineScreenState extends State<DhammaOfflineScreen> with SingleTi
                 ]),
               ]),
             ),
-            SizedBox(width: w, height: h, child: _stage(w, h)),
+            SizedBox(width: w, height: h, child: _canvas(w, h)),
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 11),
               child: Row(children: [
@@ -1195,7 +1195,7 @@ class _DhammaOfflineScreenState extends State<DhammaOfflineScreen> with SingleTi
   }
 
   /// The canvas: the picture, the drag of the texts and the small labels.
-  Widget _stage(double w, double h) {
+  Widget _canvas(double w, double h) {
     Offset grid(Offset p) => Offset(p.dx / w * 1280, p.dy / h * 720);
     return ClipRRect(
       borderRadius: BorderRadius.circular(13),
