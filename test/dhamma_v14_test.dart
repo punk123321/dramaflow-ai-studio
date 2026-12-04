@@ -87,10 +87,10 @@ void main() {
   testWidgets('the small template pictures and the preview paint without an error', (tester) async {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
-        body: Column(children: [
+        body: SingleChildScrollView(child: Column(children: [
           for (final t in v14Templates) SizedBox(width: 100, height: 52, child: CustomPaint(painter: V14ThumbPainter(t.svg))),
           SizedBox(width: 320, height: 180, child: CustomPaint(painter: V14Painter(V14State()..showSafeZone = true, V14Pics(), guides: true, snap: true))),
-        ]),
+        ])),
       ),
     ));
     expect(tester.takeException(), isNull);
