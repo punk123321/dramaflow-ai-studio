@@ -9,7 +9,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import '../core/dhamma.dart';
 import '../core/theme.dart';
 import '../data/handoff_repo.dart';
-import '../data/news_video_repo.dart';
+import '../data/recap_backend_repo.dart';
 import '../platform/audio_channel.dart';
 import '../platform/dhamma_channel.dart';
 import '../platform/dhamma_url_client.dart';
@@ -63,7 +63,7 @@ class _DhammaHubScreenState extends State<DhammaHubScreen> {
     // address each time): take it from there, and keep the old / pasted one only when the backend cannot say.
     String? auto;
     try {
-      auto = await fetchDhammaUrl(await NewsVideoRepo().load());
+      auto = await fetchDhammaUrl(await RecapBackendRepo().load());
     } catch (_) {}
     if (auto != null && auto != u) {
       u = auto;
