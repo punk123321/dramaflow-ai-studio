@@ -17,17 +17,18 @@ ROOT = Path(__file__).resolve().parent.parent
 HUB = ROOT / "tools" / "dhamma_hub"
 OUT = ROOT / "tools" / "dramaflow_dhamma_all_in_one_colab.ipynb"
 NEWS = ROOT / "tools" / "news_backend_colab.py"
+SHORTS = ROOT / "tools" / "shorts_studio"
 
 INTRO = """# DramaFlow — Backend အားလုံး၊ Notebook တစ်ခုတည်း
-DramaFlow backend (Recap · Link ဆွဲ · Creator Studio · Nursery · Colab Render) နဲ့ **AI News Studio backend** (News Video) နဲ့ **Dhamma Studio Hub Pro v14** (Whisper Auto-SRT · Multi-Shorts · Live Preview) ကို Colab တစ်ခုတည်းမှာ တစ်ပြိုင်နက် run တယ်။ Server သုံးခုက သီးခြားစီ (port 8000၊ 8001၊ 7860) ပြေးပြီး **URL သုံးခု** ထွက်မယ် — တစ်ခုချင်း ကုဒ်ကို မပြင်ထားဘူး (News ကိုတော့ စာအုပ်ထဲမှာ run လို့ရအောင် အဆုံးက server စတင်တဲ့ အပိုင်းကိုပဲ ဖယ်ထားတယ်)။
+DramaFlow backend (Recap · Link ဆွဲ · Creator Studio · Nursery · Colab Render) နဲ့ **AI News Studio backend** (News Video) နဲ့ **Dhamma Studio Hub Pro v14** (Whisper Auto-SRT · Multi-Shorts · Live Preview) နဲ့ **Shorts Studio** (AI Highlight · 9:16 Short) ကို Colab တစ်ခုတည်းမှာ တစ်ပြိုင်နက် run တယ်။ Server လေးခုက သီးခြားစီ (port 8000၊ 8001၊ 7860၊ 8002) ပြေးပြီး **URL လေးခု** ထွက်မယ် — တစ်ခုချင်း ကုဒ်ကို မပြင်ထားဘူး (News ကိုတော့ စာအုပ်ထဲမှာ run လို့ရအောင် အဆုံးက server စတင်တဲ့ အပိုင်းကိုပဲ ဖယ်ထားတယ်)။
 
 **သုံးပုံ**
 1. Colab > File > Upload notebook > ဒီဖိုင်ကို ရွေး (GPU runtime ရွေးရင် Whisper / FFmpeg ပိုမြန်တယ်)
-2. Cell တွေကို အစီအစဉ်အတိုင်း **တစ်ခုချင်း run** (Cell 1 → … → Cell 5e Dhamma setup → 5f → News cell (`%%writefile …news_main.py`) → နောက်ဆုံး Launcher cell)
+2. Cell တွေကို အစီအစဉ်အတိုင်း **တစ်ခုချင်း run** (Cell 1 → … → Cell 5e Dhamma setup → 5f → News cell (`%%writefile …news_main.py`) → Cell 5g Shorts setup → Shorts cell (`%%writefile …shorts_server.py`) → နောက်ဆုံး Launcher cell)
 3. Launcher က ထုတ်ပေးတဲ့ `https://….trycloudflare.com#TOKEN` ကို DramaFlow app ရဲ့ **Backend ကွက်** မှာ ထည့်ပါ။ Dhamma Studio Hub က အဲဒီ Backend ကနေ သူ့ address ကို **အလိုလို ယူတယ်** (ကိုယ်တိုင် paste မလို)။ Launcher က Dhamma address ကိုလည်း ပြပေးမယ် — အလိုလို မရရင်သာ app ထဲ paste လုပ်ပါ။
-4. Colab ရပ်ရင်/ပိတ်ရင် URL နှစ်ခုလုံး ပြောင်းမယ် — Launcher cell ကို ပြန် run ပြီး အသစ်ယူ။ Dhamma မလိုရင် `START_DHAMMA`၊ News မလိုရင် `START_NEWS` ကို Launcher ထဲမှာ ပိတ်ပါ။ **News Video** အတွက် Launcher ထုတ်ပေးတဲ့ ဒုတိယ URL (`…#TOKEN`) ကို app ရဲ့ News Video Backend ကွက်မှာ ထည့်ပါ။
+4. Colab ရပ်ရင်/ပိတ်ရင် URL နှစ်ခုလုံး ပြောင်းမယ် — Launcher cell ကို ပြန် run ပြီး အသစ်ယူ။ Dhamma မလိုရင် `START_DHAMMA`၊ News မလိုရင် `START_NEWS`၊ Shorts မလိုရင် `START_SHORTS` ကို Launcher ထဲမှာ ပိတ်ပါ။ **Shorts Studio** အတွက် Launcher ထုတ်ပေးတဲ့ စတုတ္ထ URL (`https://….trycloudflare.com`၊ `#TOKEN` မပါ) ကို app ရဲ့ Shorts Studio → **Setup GPU** မှာ ထည့်ပါ။ **News Video** အတွက် Launcher ထုတ်ပေးတဲ့ ဒုတိယ URL (`…#TOKEN`) ကို app ရဲ့ News Video Backend ကွက်မှာ ထည့်ပါ။
 
-**သတိ:** GPU တစ်ခုတည်းကို နှစ်ခုလုံး မျှသုံးတယ် — Whisper ကို နှစ်ခုတပြိုင်နက် မ run ပါနဲ့ (memory ပြည့်နိုင်တယ်)။ DramaFlow Studio ဖိုင်တွေက Colab runtime နဲ့အတူ ပျောက်မယ် (Cell 5d နဲ့ Drive သိမ်းလို့ရ)။
+**သတိ:** GPU တစ်ခုတည်းကို အားလုံး မျှသုံးတယ် — Whisper ကို (Dhamma Auto-SRT နဲ့ Shorts စာတန်း) တပြိုင်နက် မ run ပါနဲ့ (memory ပြည့်နိုင်တယ်)။ DramaFlow Studio ဖိုင်တွေက Colab runtime နဲ့အတူ ပျောက်မယ် (Cell 5d နဲ့ Drive သိမ်းလို့ရ)။
 **YouTube cookies / upload:** Cell 5b၊ 5c က DramaFlow အတွက်ပဲ (ရွေးချယ်ခွင့်)။
 """
 
@@ -62,16 +63,30 @@ def news_cell():
     return "%%writefile /content/news_backend/news_main.py\n" + src
 
 
-LAUNCHER = '''# Cell 6: DramaFlow + Dhamma Studio Hub — server နှစ်ခု၊ URL နှစ်ခု (ဒီ cell က ဆက်လည်ပတ်နေရမယ် — မရပ်ပါနဲ့)
+def shorts_setup_cell():
+    return '''# Cell 5g: Shorts Studio — package တပ်ဆင် (ရွေးချယ်ခွင့်၊ Shorts မသုံးရင် ကျော်လို့ရ)
+# (opencv ကို မဖျက်ဘူး၊ ရှိပြီးသား FFmpeg / cloudflared / မြန်မာဖောင့်ကို Cell 1 က တပ်ပြီးသား)
+!pip -q install --upgrade yt-dlp faster-whisper opencv-python-headless deep-translator numpy nvidia-cublas-cu12 nvidia-cudnn-cu12
+print("Shorts Studio packages ready")'''
+
+
+def shorts_cell():
+    """The Shorts Studio server (tools/shorts_studio/server.py) written as shorts_server.py (its own name, so it does not clash with
+    Dhamma's server.py); the Launcher starts it on port 8002."""
+    return "%%writefile /content/shorts_studio/shorts_server.py\n" + (SHORTS / "server.py").read_text(encoding="utf-8")
+
+
+LAUNCHER = '''# Cell 6: DramaFlow + Dhamma + News + Shorts — server လေးခု၊ URL လေးခု (ဒီ cell က ဆက်လည်ပတ်နေရမယ် — မရပ်ပါနဲ့)
 import os, re, secrets, subprocess, threading, time
 from pathlib import Path
 
 START_DHAMMA = True  # @param {type:"boolean"}
 ACCESS_PIN = ""  # @param {type:"string"}
 START_NEWS = True  # @param {type:"boolean"}
+START_SHORTS = True  # @param {type:"boolean"}
 
 # ဒီ cell ကို ပြန် run ရင် အရင် server / tunnel တွေကိုပဲ ရပ် (တခြား process ကို မထိဘူး)
-for pat in ("uvicorn main:app", "uvicorn server:app", "uvicorn news_main:app", "cloudflared tunnel"):
+for pat in ("uvicorn main:app", "uvicorn server:app", "uvicorn news_main:app", "uvicorn shorts_server:app", "cloudflared tunnel"):
     subprocess.run(["pkill", "-f", pat], stderr=subprocess.DEVNULL)
 time.sleep(1)
 DHAMMA_URL_FILE = Path("/tmp/dhamma_url.txt")  # the DramaFlow server hands this address to the app (GET /dhamma/url)
@@ -141,10 +156,33 @@ if START_NEWS:
             print(Path("/tmp/news_server.log").read_text(errors="replace")[-1500:])
             nw_server = None
 
+# 4) Shorts Studio (port 8002), only when asked and when Cell 5g and the Shorts cell were run
+sh_server = None
+shorts_dir = Path("/content/shorts_studio")
+if START_SHORTS:
+    if not (shorts_dir / "shorts_server.py").exists():
+        print("⚠️ Shorts ဖိုင် မရှိသေးဘူး — Cell 5g နဲ့ Shorts cell (`%%writefile …/shorts_server.py`) ကို အရင် run ပါ။ Shorts မပါဘဲ စတင်မယ်။")
+    else:
+        import glob
+        libs = set()
+        for pattern in ["/usr/local/lib/python*/dist-packages/nvidia/*/lib", "/usr/local/cuda*/lib64", "/usr/lib/x86_64-linux-gnu"]:
+            libs.update(p for p in glob.glob(pattern) if os.path.isdir(p))
+        senv = dict(os.environ, LD_LIBRARY_PATH=":".join(sorted(libs)) + ":" + os.environ.get("LD_LIBRARY_PATH", ""))
+        sh_server = subprocess.Popen(
+            ["uvicorn", "shorts_server:app", "--host", "127.0.0.1", "--port", "8002", "--app-dir", str(shorts_dir), "--log-level", "warning"],
+            stdout=open("/tmp/shorts_server.log", "w"), stderr=subprocess.STDOUT, env=senv,
+        )
+        time.sleep(4)
+        if sh_server.poll() is not None:
+            print("⚠️ Shorts server မတက်ဘူး — /tmp/shorts_server.log ထဲက နောက်ဆုံးစာတန်းတွေ:")
+            print(Path("/tmp/shorts_server.log").read_text(errors="replace")[-1500:])
+            sh_server = None
+
 print("Public URL တွေ ခဏစောင့်ပါ ...")
 df_tunnel, df_url = open_tunnel(8000)
 dh_tunnel, dh_url = open_tunnel(7860) if dh_server else (None, None)
 nw_tunnel, nw_url = open_tunnel(8001) if nw_server else (None, None)
+sh_tunnel, sh_url = open_tunnel(8002) if sh_server else (None, None)
 if dh_url:
     DHAMMA_URL_FILE.write_text(dh_url, encoding="utf-8")
 
@@ -159,6 +197,9 @@ if dh_server:
 if nw_server:
     print("\\n3) News Video app ရဲ့ Backend ကွက်မှာ ဒီတစ်ကြောင်းလုံး ကူးထည့်ပါ (DramaFlow Backend နဲ့ မတူဘူး):")
     print(f"{nw_url}#{NEWS_TOKEN}" if nw_url else "(URL မရဘူး — cell ကို ပြန် run ပါ)")
+if sh_server:
+    print("\\n4) Shorts Studio: app ရဲ့ Shorts Studio → Setup GPU မှာ ဒီ URL ကို ထည့်ပါ (#TOKEN မပါဘူး):")
+    print(sh_url or "(URL မရဘူး — cell ကို ပြန် run ပါ)")
 print("=" * 70)
 
 # keep the cell (and the servers + tunnels) alive; say so if one dies
@@ -170,6 +211,9 @@ while True:
     if nw_server is not None and nw_server.poll() is not None:
         print("⚠️ News server ရပ်သွားပြီ — /tmp/news_server.log ကို ကြည့်ပါ")
         nw_server = None
+    if sh_server is not None and sh_server.poll() is not None:
+        print("⚠️ Shorts server ရပ်သွားပြီ — /tmp/shorts_server.log ကို ကြည့်ပါ")
+        sh_server = None
     if dh_server is not None and dh_server.poll() is not None:
         print("⚠️ Dhamma server ရပ်သွားပြီ — /tmp/dhamma_server.log ကို ကြည့်ပါ")
         dh_server = None'''
@@ -187,6 +231,8 @@ def build():
             out.append(("code", DHAMMA_HEAD + (HUB / "setup_cell.py").read_text(encoding="utf-8")))
             out.append(("code", files_cell()))
             out.append(("code", news_cell()))
+            out.append(("code", shorts_setup_cell()))
+            out.append(("code", shorts_cell()))
             text = LAUNCHER
         out.append((kind, text))
     res = []

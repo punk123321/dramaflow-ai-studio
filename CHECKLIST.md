@@ -1180,3 +1180,11 @@ User attached the zip and asked to integrate `ShortsStudioScreen` and its servic
 | `lib/platform/local_shorts_service.dart`: Quick Local = the phone's own Media3 renderer; YouTube title / channel for the preview card via YouTube's public oEmbed | compiled by CI only | **No** |
 | `tools/shorts_studio/`: the zip's Colab server (`server.py`, `colab_runner.py`) + README | `py_compile` only | **No** |
 Honest limits: **Quick Local no longer downloads from YouTube on the phone** (that needed youtube_explode_dart + ffmpeg_kit); it asks for a video already on the phone and cuts the 9:16 Short from it — the pasted link is only used for the title / hashtags. The Colab server (AI highlight, face / action track, Whisper subtitles) was never run against a real Colab; nothing here was run on a phone. The preview card shows no duration (oEmbed has none). Not merged into main.
+
+## TE-95: all backends in one Colab notebook (2026-12-05)
+User: "Backend file ပေးပါ အကုန်လုံးအတွက်". `tools/dramaflow_dhamma_all_in_one_colab.ipynb` already ran DramaFlow (8000) + News (8001) + Dhamma Studio Hub (7860); now it also runs **Shorts Studio** (8002, 4th tunnel / URL; Cell 5g installs, a `%%writefile shorts_server.py` cell, `START_SHORTS` switch in the Launcher). Built by `tools/build_all_in_one_notebook.py` (`--check` says same).
+| Part | Check | Phone-tested |
+|---|---|---|
+| `tools/shorts_studio/server.py`: Whisper loads on first subtitle job, CPU fallback, `/health` gpu field | `py_compile` only | **No** |
+| Notebook: all code cells parse; the Launcher compiles | syntax only | **No** |
+Honest limits: nothing was run on a real Colab (no network here); the Shorts server has no token; Whisper on one GPU for Dhamma and Shorts at once can run out of memory; Dhamma (Offline) and Quick Local Shorts need no backend. Not merged into main.
