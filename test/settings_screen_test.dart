@@ -7,6 +7,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+/// Real database work runs outside the test clock: wait for it in small steps until [done] (at most ~10 s).
+Future<void> settle(WidgetTester t, bool Function() done) async {
+  for (var i = 0; i < 100 && !done(); i++) {
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await t.pump(const Duration(milliseconds: 50));
+  }
+}
+
 void main() {
   setUpAll(() {
     sqfliteFfiInit();
@@ -21,21 +29,19 @@ void main() {
     await t.binding.setSurfaceSize(const Size(420, 2600));
     addTearDown(() => t.binding.setSurfaceSize(null));
     await t.pumpWidget(MaterialApp(theme: buildTheme(), home: const SettingsScreen()));
-    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
-    await t.pumpAndSettle();
+    await settle(t, () => find.byKey(const Key('backendField')).evaluate().isNotEmpty);
 
     expect(find.text('Colab Backend'), findsOneWidget);
     expect(find.byKey(const Key('backendField')), findsOneWidget);
 
     await t.enterText(find.byKey(const Key('backendField')), 'https://x.trycloudflare.com');
     await t.tap(find.byKey(const Key('backendSave')));
-    await t.pumpAndSettle();
+    await t.pump();
     expect(find.textContaining('URL#TOKEN တစ်ကြောင်းလုံး'), findsOneWidget);
 
     await t.enterText(find.byKey(const Key('backendField')), 'https://x.trycloudflare.com#TOK');
     await t.tap(find.byKey(const Key('backendSave')));
-    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
-    await t.pumpAndSettle();
+    await settle(t, () => find.textContaining('လေးခုလုံး ဒီ address').evaluate().isNotEmpty);
     expect(find.textContaining('လေးခုလုံး ဒီ address'), findsOneWidget);
 
     final saved = await t.runAsync(() => RecapBackendRepo().load());
