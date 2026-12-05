@@ -12,7 +12,8 @@ enum OutRatio {
   r16x9('16:9 (အလျား)', 16 / 9),
   r9x16('9:16 (Shorts / Reels / TikTok)', 9 / 16),
   r1x1('1:1 (လေးထောင့်)', 1),
-  r4x5('4:5 (Feed)', 4 / 5);
+  r4x5('4:5 (Feed)', 4 / 5),
+  r3x4('3:4', 3 / 4);
 
   const OutRatio(this.label, this.value);
   final String label;
@@ -45,6 +46,7 @@ class RenderSettings {
     this.fill = FillMode.bars,
     this.videoKbps = 0,
     this.sourceBps = 0,
+    this.bgColor = 0xFF000000,
   });
 
   /// Shorter side of the output in pixels (720 or 1080). For a landscape video
@@ -62,13 +64,18 @@ class RenderSettings {
   /// length), 0 when unknown. Set by the screen, not chosen by the user.
   final int sourceBps;
 
-  RenderSettings copyWith({int? height, int? fps, OutRatio? ratio, FillMode? fill, int? videoKbps, int? sourceBps}) => RenderSettings(
+  /// Colour (ARGB) of the bars when the picture does not fill the shape and the fill is [FillMode.bars]. Black = the
+  /// normal bars.
+  final int bgColor;
+
+  RenderSettings copyWith({int? height, int? fps, OutRatio? ratio, FillMode? fill, int? videoKbps, int? sourceBps, int? bgColor}) => RenderSettings(
         height: height ?? this.height,
         fps: fps ?? this.fps,
         ratio: ratio ?? this.ratio,
         fill: fill ?? this.fill,
         videoKbps: videoKbps ?? this.videoKbps,
         sourceBps: sourceBps ?? this.sourceBps,
+        bgColor: bgColor ?? this.bgColor,
       );
 }
 
@@ -98,6 +105,20 @@ int _even(double v) {
   if (s.ratio == OutRatio.original) return (w: _even(short * r), h: _even(short.toDouble()));
   if (r >= 1) return (w: _even(short * r), h: _even(short.toDouble()));
   return (w: _even(short.toDouble()), h: _even(short / r));
+}
+
+/// Where the whole picture sits inside an [outW] x [outH] frame when it is scaled to fit (bars on the sides or on top and
+/// bottom), in pixels: left, top, right, bottom. [aspect] is the picture's width / height.
+({double l, double t, double r, double b}) fittedRect(int outW, int outH, double aspect) {
+  final a = aspect > 0.05 && aspect < 20 ? aspect : outW / outH;
+  if (a >= outW / outH) {
+    final h = outW / a;
+    final top = (outH - h) / 2;
+    return (l: 0, t: top, r: outW.toDouble(), b: top + h);
+  }
+  final w = outH * a;
+  final left = (outW - w) / 2;
+  return (l: left, t: 0, r: left + w, b: outH.toDouble());
 }
 
 /// One tap sets shape, size and frame rate. These are common settings, not a
@@ -230,6 +251,14 @@ Map<String, Object?> buildRenderJob({
     'outW': size.w,
     'outH': size.h,
     'fit': settings.ratio == OutRatio.original ? 'orig' : fill.name,
+    // A coloured background for the bars: the renderer paints it over the bars, the picture's own rectangle stays clear.
+    if (settings.ratio != OutRatio.original && settings.fill == FillMode.bars && settings.bgColor != 0xFF000000) ...{
+      'bg': settings.bgColor,
+      'bgRect': () {
+        final r = fittedRect(size.w, size.h, aspect);
+        return [r.l, r.t, r.r, r.b];
+      }(),
+    },
     'fps': settings.fps,
     'bitrate': videoBitrate(settings),
     'estimateBytes': estimateBytes(dur, settings),
@@ -247,6 +276,7 @@ Map<String, Object?> buildRenderJob({
           if (p.blur != null) 'bl': p.blur,
           if (p.flipH) 'fh': 1,
           if (p.flipV) 'fv': 1,
+          if (p.audioFx != null) 'af': p.audioFx!.toJson(),
         }
     ],
     'aspect': aspect,

@@ -164,5 +164,56 @@ class Studio(unittest.TestCase):
         self.assertEqual(c.exception.status_code, 400)
 
 
+class Transcribe(Studio):
+    def test_transcribe_job_makes_an_srt_in_the_library(self):
+        from types import SimpleNamespace as NS
+
+        class Fake:
+            def transcribe(self, path, **kw):
+                return iter([NS(start=0.0, end=2.0, text="你好")]), NS(duration=2.0, language="zh", language_probability=0.99)
+
+        real = main.so._load_whisper
+        main.so._load_whisper = lambda name: (Fake(), "CPU")
+        self.addCleanup(setattr, main.so, "_load_whisper", real)
+        main.STUDIO_DIR.mkdir(parents=True, exist_ok=True)
+        (main.STUDIO_DIR / "ep.mp4").write_bytes(b"x")
+        j = wait(start(op="transcribe", file="ep.mp4", src_lang="auto", whisper_model="tiny"))
+        self.assertEqual(j["status"], "done", j)
+        self.assertEqual(j["result"]["files"], ["ep_zh.srt"])
+        self.assertTrue((main.STUDIO_DIR / "ep_zh.srt").exists())
+
+    def test_unknown_op_is_still_refused(self):
+        with self.assertRaises(Exception):
+            start(op="whisperx", file="ep.mp4")
+
+
+
+class DhammaUrl(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.old = main.DHAMMA_URL_FILE
+        main.DHAMMA_URL_FILE = self.dir / "dhamma_url.txt"
+
+    def tearDown(self):
+        main.DHAMMA_URL_FILE = self.old
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def test_needs_token(self):
+        with self.assertRaises(Exception):
+            main.dhamma_url(x_app_token="wrong")
+
+    def test_not_running_gives_empty(self):
+        self.assertEqual(main.dhamma_url(x_app_token=TOKEN), {"url": ""})
+
+    def test_gives_the_tunnel_address(self):
+        main.DHAMMA_URL_FILE.write_text("https://calm-fox-1.trycloudflare.com\n", encoding="utf-8")
+        self.assertEqual(main.dhamma_url(x_app_token=TOKEN), {"url": "https://calm-fox-1.trycloudflare.com"})
+
+    def test_other_text_is_not_passed_on(self):
+        for bad in ("http://calm-fox.trycloudflare.com", "https://evil.com/x", "https://a.trycloudflare.com.evil.com", "hello"):
+            main.DHAMMA_URL_FILE.write_text(bad, encoding="utf-8")
+            self.assertEqual(main.dhamma_url(x_app_token=TOKEN), {"url": ""}, bad)
+
+
 if __name__ == "__main__":
     unittest.main()

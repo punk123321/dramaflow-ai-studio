@@ -18,6 +18,7 @@ class StudioFile {
   bool get isVideo => kind == 'video';
   bool get isSrt => kind == 'srt';
   bool get isImage => kind == 'image';
+  bool get isAudio => kind == 'audio';
 }
 
 class StudioLibrary {
@@ -289,6 +290,74 @@ Map<String, Object?> studioTranslateRequest({required String file, bool gemini =
       if (gemini) 'gemini_key': geminiKey,
       if (gemini && geminiModel.isNotEmpty) 'gemini_model': geminiModel,
     };
+
+/// Speech to text with Whisper on the backend. [srcLang] 'auto' lets Whisper find the language.
+Map<String, Object?> studioTranscribeRequest({required String file, String srcLang = 'auto', String model = 'small', bool vad = true}) => {
+      'op': 'transcribe',
+      'file': file,
+      'src_lang': srcLang,
+      'whisper_model': model,
+      'whisper_vad': vad,
+    };
+
+/// Lyrics timed to a song: writes `<song>_karaoke.ass` (each word fills as it is sung) and a `.srt` into the backend library.
+/// [mode] 'lyrics' shares the song over the given lyrics by line length; 'whisper' lets Whisper listen to the song.
+Map<String, Object?> studioKaraokeRequest({
+  required String file,
+  String lyrics = '',
+  String mode = 'lyrics',
+  String ratio = '16:9',
+  String font = 'Padauk',
+  String srcLang = 'auto',
+  String whisperModel = 'small',
+}) =>
+    {
+      'op': 'karaoke',
+      'file': file,
+      'lyrics': lyrics,
+      'karaoke_mode': mode == 'whisper' ? 'whisper' : 'lyrics',
+      'ratio': ratio,
+      'font': font,
+      'src_lang': srcLang,
+      'whisper_model': whisperModel,
+    };
+
+/// The song video: the library pictures / clips in [files] (in order) over the song [file], with [lyricsFile] (.ass / .srt)
+/// burned in. [durations] are the planned weights per scene (scaled to the song on the backend).
+Map<String, Object?> studioNurseryRequest({
+  required String file,
+  required List<String> files,
+  String lyricsFile = '',
+  List<double> durations = const [],
+  String ratio = '16:9',
+  String font = 'Padauk',
+  String res = '720p',
+  String speed = 'balanced',
+  bool kenBurns = true,
+  bool loudnorm = true,
+  bool fades = false,
+}) =>
+    {
+      'op': 'nursery',
+      'file': file,
+      'files': files,
+      'srt_file': lyricsFile,
+      'durations': durations,
+      'ratio': ratio,
+      'font': font,
+      'video_res': res,
+      'speed_mode': speed,
+      'ken_burns': kenBurns,
+      'loudnorm': loudnorm,
+      'fades': fades,
+    };
+
+const whisperModels = <(String, String)>[
+  ('small', 'small — မြန်၊ ပုံမှန် (အကြံပြု)'),
+  ('medium', 'medium — ပိုမှန်၊ ပိုကြာ'),
+  ('large-v3', 'large-v3 — အမှန်ဆုံး၊ အကြာဆုံး (GPU ပေါ်)'),
+  ('base', 'base — အမြန်ဆုံး၊ အမှားများ'),
+];
 
 Map<String, Object?> studioSubtitleRequest({required String file, required String srtFile, String mode = 'soft', String font = 'Padauk', int fontSize = 22}) => {
       'op': 'subtitle',

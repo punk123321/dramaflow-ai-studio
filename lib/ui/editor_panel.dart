@@ -13,8 +13,16 @@ import '../core/stage.dart';
 import '../core/subtitle_ops.dart';
 import '../core/te_compile.dart';
 import '../core/te_frames.dart';
+import '../core/te_camera.dart';
+import '../core/te_mask.dart';
+import '../core/te_motion_anim.dart';
+import '../core/te_motion_sliders.dart';
 import '../core/te_preview.dart';
 import '../core/theme.dart';
+import '../core/concat_effect_engine.dart';
+import '../core/concat_export_map.dart';
+import '../core/editor_canvas.dart';
+import '../core/render_plan.dart' show FillMode, OutRatio;
 import '../core/sub_presets.dart';
 import '../core/timeline.dart';
 import '../core/transformative_plan.dart';
@@ -30,6 +38,8 @@ import 'te_dialogs.dart';
 import 'te_fullscreen.dart';
 import 'te_inline_editor.dart';
 import 'te_ops_section.dart';
+import 'te_mini_slider.dart';
+import 'te_concat_effects.dart';
 import 'te_shapes.dart';
 import 'te_timeline.dart';
 import 'widgets.dart';
@@ -41,14 +51,15 @@ import 'widgets.dart';
 List<SrtEntry> _parseEntries(String text) => parseSrt(text).entries;
 
 class EditorPanel extends StatefulWidget {
-  const EditorPanel({super.key, required this.project, this.pinned = false});
+  const EditorPanel({super.key, required this.project, this.pinned = false, this.onExport});
 
   final Project project;
 
-  /// True on the Video Editor page: preview, play bar and tools stay at the
-  /// top and only the part under them scrolls (like a phone video editor).
+  /// True on the Video Editor page: renders the full-screen Concat-style dark
+  /// editor layout (Top Bar, Preview, Transport, Timeline, Bottom 6-Tab Bar).
   /// False in the workflow list, where the whole panel scrolls with the page.
   final bool pinned;
+  final VoidCallback? onExport;
 
   @override
   State<EditorPanel> createState() => _EditorPanelState();
@@ -61,6 +72,9 @@ class _EditorPanelState extends State<EditorPanel> {
 
   bool _loading = true;
   Timeline _tl = const Timeline();
+
+  /// The cover (thumbnail) picture shown in the Cover box; null = none chosen.
+  String? _cover;
   List<SrtEntry> _subs = [];
   Timeline? _checkedTl;
   List<SrtEntry>? _checkedSubs;
@@ -110,6 +124,9 @@ class _EditorPanelState extends State<EditorPanel> {
       _subs = src == null ? [] : (src.length > 40000 ? await compute(_parseEntries, src) : parseSrt(src).entries);
       _plan = TransformativePlan.decode(await _repo.getDoc(_pid, DocKind.transformativePlan));
       _basePlan = _plan;
+      _canvas = EditorCanvas.decode(await _repo.getDoc(_pid, editorCanvasKind));
+      final cv = await _repo.getDoc(_pid, DocKind.cover);
+      _cover = (cv != null && cv.isNotEmpty && File(cv).existsSync()) ? cv : null;
     } catch (e) {
       _error = 'ဖတ်လို့မရပါ: $e';
     }
@@ -121,6 +138,62 @@ class _EditorPanelState extends State<EditorPanel> {
       await Future<void>.delayed(const Duration(milliseconds: 350));
       if (mounted) _ensurePlayer();
     }
+  }
+
+  /// A transition keeps its centre and takes the length from the strength slider (inside the video).
+  TransformOp _withSpan(TransformOp op, int? spanMs) {
+    if (spanMs == null) return op;
+    final vd = _vc?.value.duration.inMilliseconds ?? 0;
+    final dur = vd > 0 ? vd : _sourceMs;
+    final centre = (op.startMs + op.endMs) ~/ 2;
+    var from = centre - spanMs ~/ 2 < 0 ? 0 : centre - spanMs ~/ 2;
+    var to = from + spanMs;
+    if (dur > 0 && to > dur) {
+      to = dur;
+      from = to - spanMs < 0 ? 0 : to - spanMs;
+    }
+    return op.copyWith(startMs: from, endMs: to);
+  }
+
+  /// A catalogue effect was tapped. If the export can draw it, it becomes (or updates) the real operation for it (colour
+  /// look, blur, flip, vignette); if not, it is a preview-only placeholder that the export skips and says so.
+  void _applyConcat(ConcatEffectItem item, double pct) {
+    final sel = _selected;
+    // Effects, filters and audio effects cover the whole video; a transition sits on a cut.
+    final String? group = item.kind == 'transition' ? null : item.kind;
+    // Tapping the one that is already on takes it off again.
+    if (group != null && _isWhole(sel) && sel!.params['concatId'] == item.id) {
+      _removeWhole(sel.id);
+      return;
+    }
+    final plan = concatExportPlan(item.id, item.kind, pct);
+    if (plan == null) {
+      final params = concatPreviewOnlyParams(item.id, item.kind, pct);
+      if (sel != null && sel.tool == TransformTool.motionGraphics && isPreviewOnlyOp(sel) && (group == null || (_isWhole(sel) && sel.params['wholeGroup'] == group))) {
+        _changeOp(sel.copyWith(params: {...sel.params, ...params}), true);
+      } else {
+        _quickAdd(TransformTool.motionGraphics, kind: 'tint', extra: params, wholeGroup: group);
+      }
+      return;
+    }
+    // Reuse the selected clip when it is the same kind of operation (a motion graphic only when it came from this bar).
+    final reuse = sel != null &&
+        sel.tool == plan.tool &&
+        (plan.tool != TransformTool.motionGraphics || sel.params['concatId'] != null) &&
+        isAudioFxOp(sel) == (plan.params['audioFx'] is String) &&
+        (group == null || (_isWhole(sel) && sel.params['wholeGroup'] == group));
+    if (reuse) {
+      final merged = {...sel.params, ...plan.params}..remove('previewOnly');
+      _changeOp(_withSpan(sel.copyWith(params: merged), plan.spanMs), true);
+    } else {
+      _quickAdd(plan.tool, kind: plan.spanMs != null ? 'flash' : (plan.tool == TransformTool.motionGraphics ? '${plan.params['kind']}' : ''), extra: plan.params, spanMs: plan.spanMs, wholeGroup: group);
+    }
+  }
+
+  /// The shape / background choice is saved at once; the Export page starts from it.
+  void _setCanvas(EditorCanvas c) {
+    setState(() => _canvas = c);
+    _repo.setDoc(_pid, editorCanvasKind, c.encode());
   }
 
   /// Every change to the TE plan is saved at once (no separate save button).
@@ -277,6 +350,8 @@ class _EditorPanelState extends State<EditorPanel> {
     await _setPlan(_plan.copyWith(ops: [..._plan.ops, op]));
   }
 
+  bool _motionMore = false; // the full editor under the small sliders of a motion graphic
+
   TransformOp? get _selected {
     final id = _selId;
     if (id == null) return null;
@@ -300,7 +375,7 @@ class _EditorPanelState extends State<EditorPanel> {
 
   /// One tap adds an effect at the playhead with sensible values and selects
   /// it, so it can be adjusted right under the preview.
-  void _quickAdd(TransformTool tool, {String kind = '', String text = '', Map<String, Object?>? extra}) {
+  void _quickAdd(TransformTool tool, {String kind = '', String text = '', Map<String, Object?>? extra, int? spanMs, String? wholeGroup}) {
     final pos = _posMs < 0 ? 0 : _posMs;
     final vd = _vc?.value.duration.inMilliseconds ?? 0;
     final dur = vd > 0 ? vd : _sourceMs;
@@ -336,6 +411,7 @@ class _EditorPanelState extends State<EditorPanel> {
           'bars' => {'kind': 'bars', 'x': 0.5, 'y': 0.5, 'size': 0.1, 'color': 0xFF000000},
           'blurbox' => {'kind': 'blurBox', 'x': 0.5, 'y': 0.5, 'size': 0.3, 'ar': 0.5, 'strength': 30.0, 'color': 0xFFFFFFFF},
           'shade' => {'kind': 'shade', 'x': 0.5, 'y': 0.5, 'size': 0.4, 'color': 0xFF000000, 'top': false},
+          'camera' || 'light' || 'texture' => {'kind': kind, 'x': 0.5, 'y': 0.5, 'size': 0.4, 'color': 0xFFFFFFFF},
           'sticker' => {'kind': 'label', 'x': 0.5, 'y': 0.5, 'size': 0.12, 'color': 0xFFFFFFFF, 'text': text, 'bg': false},
           _ => {'kind': 'label', 'x': 0.5, 'y': 0.15, 'size': 0.06, 'color': 0xFFFFEB3B, 'text': 'စာသား', 'bg': true},
         };
@@ -346,19 +422,46 @@ class _EditorPanelState extends State<EditorPanel> {
         params = const {};
     }
     if (extra != null) params = {...params, ...extra};
+    var from = _wholeVideo.contains(kind) ? 0 : pos;
+    if (spanMs != null) {
+      // A transition sits on the cut: centred on the playhead, kept inside the video.
+      from = pos - spanMs ~/ 2 < 0 ? 0 : pos - spanMs ~/ 2;
+      e = from + spanMs;
+      if (dur > 0 && e > dur) {
+        e = dur;
+        from = e - spanMs < 0 ? 0 : e - spanMs;
+      }
+    }
+    // An effect / filter / audio effect from the tabs covers the whole video and is not drawn on the timeline; the next
+    // pick of the same group replaces it (so it can be tried one after another in the preview).
+    var keep = _plan.ops;
+    if (wholeGroup != null) {
+      params = {...params, 'whole': true, 'wholeGroup': wholeGroup};
+      from = 0;
+      e = dur > 0 ? dur : pos + 5000;
+      keep = [for (final o in _plan.ops) if (!(o.params['whole'] == true && o.params['wholeGroup'] == wholeGroup)) o];
+    }
     final op = TransformOp(
       id: DateTime.now().microsecondsSinceEpoch.toString(),
       tool: tool,
-      startMs: _wholeVideo.contains(kind) ? 0 : pos,
-      endMs: e < pos ? pos : e,
+      startMs: from,
+      endMs: e < from ? from : e,
       params: params,
       status: OpStatus.approved,
     );
     setState(() => _selId = op.id);
-    _setPlan(_plan.copyWith(ops: [..._plan.ops, op]));
+    _setPlan(_plan.copyWith(ops: [...keep, op]));
   }
 
-  static const _wholeVideo = {'frame', 'vignette', 'tint', 'bars', 'shade'};
+  bool _isWhole(TransformOp? o) => o != null && o.params['whole'] == true;
+
+  /// Takes a whole-video effect off again.
+  void _removeWhole(String id) {
+    if (_selId == id) setState(() => _selId = null);
+    _setPlan(_plan.removeOp(id));
+  }
+
+  static const _wholeVideo = {'frame', 'vignette', 'tint', 'bars', 'shade', 'texture'};
 
   /// Gallery of ready-made frames: tap one to put it on the whole video.
   Future<void> _frames() async {
@@ -394,9 +497,15 @@ class _EditorPanelState extends State<EditorPanel> {
       builder: (ctx) => SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
-          child: Wrap(spacing: 12, runSpacing: 14, children: [
-            thumb(ctx, 0, 'Plain', 0xFFFFFFFF),
-            for (final t in frameTemplates) thumb(ctx, t.id, t.name, t.defaultColor),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            const Padding(
+              padding: EdgeInsets.only(bottom: 12),
+              child: Text('Border', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            ),
+            Wrap(spacing: 12, runSpacing: 14, children: [
+              thumb(ctx, 0, 'Plain', 0xFFFFFFFF),
+              for (final t in frameTemplates) thumb(ctx, t.id, t.name, t.defaultColor),
+            ]),
           ]),
         ),
       ),
@@ -428,6 +537,8 @@ class _EditorPanelState extends State<EditorPanel> {
   }
 
   String _toolGroup = 'text';
+  String? _concatTab; // 'edit' | 'audio' | 'text' | 'stickers' | 'overlay' | 'effects'
+  EditorCanvas _canvas = const EditorCanvas();
 
   /// Tool tabs, like a phone video editor: one group of tools at a time.
   static const _toolGroups = <String, String>{
@@ -458,7 +569,7 @@ class _EditorPanelState extends State<EditorPanel> {
         tool('Box', Icons.crop_square, () => _quickAdd(mg, kind: 'box')),
         tool('Circle', Icons.circle_outlined, () => _quickAdd(mg, kind: 'circle')),
         tool('Spot', Icons.highlight_alt, () => _quickAdd(mg, kind: 'spot')),
-        tool('Frame', Icons.filter_frames, _frames),
+        tool('Border', Icons.filter_frames, _frames),
         tool('Sticker', Icons.emoji_emotions_outlined, _stickers),
       ],
       'edit': [
@@ -700,6 +811,53 @@ class _EditorPanelState extends State<EditorPanel> {
     if (next != null) await _set(_tl.copyWith(pieces: next), msg: 'အပိုင်း ${i + 1} ပြင်ပြီး');
   }
 
+  /// A video piece's edge is dragged on the timeline: shown live, saved when the finger lifts.
+  void _trimPiece(int i, int startMs, int endMs, bool save) {
+    final next = trimPiece(_tl.pieces, i, startMs, endMs, _sourceMs > 0 ? _sourceMs : endMs);
+    if (next == null) return;
+    if (save) {
+      _set(_tl.copyWith(pieces: next));
+    } else {
+      setState(() => _tl = _tl.copyWith(pieces: next));
+    }
+  }
+
+  Future<void> _pickCover() async {
+    try {
+      final f = await AudioChannel.pickImage();
+      if (f == null) return;
+      await _repo.setDoc(_pid, DocKind.cover, f);
+      if (mounted) setState(() => _cover = f);
+    } catch (e) {
+      if (mounted) setState(() => _error = 'ပုံ မရွေးနိုင်ပါ: $e');
+    }
+  }
+
+  Future<void> _removeCover() async {
+    await _repo.setDoc(_pid, DocKind.cover, '');
+    if (mounted) setState(() => _cover = null);
+  }
+
+  /// Cover box: no picture yet = pick one; with a picture = change or remove it.
+  Future<void> _coverMenu() async {
+    if (_cover == null) {
+      await _pickCover();
+      return;
+    }
+    final pick = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: DfColors.surface,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(leading: const Icon(Icons.image_outlined), title: const Text('Cover ပုံ ပြောင်းမယ်'), onTap: () => Navigator.pop(ctx, 'pick')),
+          ListTile(leading: const Icon(Icons.delete_outline), title: const Text('Cover ပုံ ဖယ်မယ်'), onTap: () => Navigator.pop(ctx, 'remove')),
+        ]),
+      ),
+    );
+    if (pick == 'pick') await _pickCover();
+    if (pick == 'remove') await _removeCover();
+  }
+
   Future<void> _addPiece() async {
     final last = _tl.pieces.isEmpty ? 0 : _tl.pieces.last.endMs;
     final end = _sourceMs > 0 ? (last + 60000 > _sourceMs ? _sourceMs : last + 60000) : last + 60000;
@@ -914,9 +1072,11 @@ class _EditorPanelState extends State<EditorPanel> {
           pieces: _tl.pieces,
           selectedId: _selId,
           onSeek: _seek,
-          onSelect: (id) => setState(() => _selId = id),
+          onSelect: (id) => setState(() => _selId = id.isEmpty ? null : id),
           onResize: (o, s, e, save) => _changeOp(o.copyWith(startMs: s, endMs: e), save),
+          onTrim: _trimPiece,
         ),
+        if (_selected case final o? when o.tool == TransformTool.motionGraphics) TeMotionSliders(op: o, onChange: _changeOp),
         if (_selected case final o?)
           TeInlineEditor(
             key: ValueKey(o.id),
@@ -1086,28 +1246,1077 @@ class _EditorPanelState extends State<EditorPanel> {
         const SizedBox(height: 10),
         FilledButton(onPressed: _markDone, child: const Text('Editor ပြီးပြီ')),
     ];
-    if (!widget.pinned) {
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (final w in children) if (w is! _PinBreak) w]);
+    if (widget.pinned) {
+      return _buildConcatFullScreen(context, issues, remapped);
     }
-    // Pinned: the hint and the messages go below the break, the preview, play
-    // bar and tools stay on top.
-    final at = children.indexWhere((w) => w is _PinBreak);
-    final head = children.sublist(0, at);
-    final hint = head.take(2).toList();
-    final top = head.skip(2).toList();
-    final rest = children.sublist(at + 1);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ...top,
-        Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.only(bottom: 28),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [...rest, ...hint]),
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (final w in children) if (w is! _PinBreak) w]);
+  }
+
+
+  // ---- Full-Screen Concat-Style Dark Editor UI (pinned == true) ----
+
+  String _clockMs(int ms) {
+    final safe = ms < 0 ? 0 : ms;
+    final totalSec = safe ~/ 1000;
+    final m = (totalSec ~/ 60).toString().padLeft(2, '0');
+    final s = (totalSec % 60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
+  Widget _buildConcatFullScreen(BuildContext context, List<TimelineIssue> issues, List<SrtEntry> remapped) {
+    const bg = Color(0xFF0B0C0E);
+    const barBg = Color(0xFF0E1012);
+    const lime = Color(0xFFA3E635);
+    final c = _vc;
+    final dur = (c?.value.duration.inMilliseconds ?? 0) > 0 ? c!.value.duration.inMilliseconds : _sourceMs;
+    final pos = _posMs < 0 ? 0 : (dur > 0 && _posMs > dur ? dur : _posMs);
+    final sel = _selected;
+
+    return Container(
+      color: bg,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // 1. TOP BAR (X | Project Name | 1080P v | Export)
+          Container(
+            height: 52,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            color: bg,
+            child: Row(
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.close_rounded, color: Colors.white, size: 24),
+                  onPressed: () => Navigator.of(context).maybePop(),
+                ),
+                Expanded(
+                  child: Text(
+                    widget.project.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                ElevatedButton(
+                  onPressed: widget.onExport ?? _markDone,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: lime,
+                    foregroundColor: Colors.black,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    minimumSize: Size.zero,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                  ),
+                  child: const Text('Export', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+                ),
+              ],
+            ),
+          ),
+
+          if (_msg != null || _error != null)
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: (_error != null ? DfColors.danger : DfColors.ok).withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                children: [
+                  Expanded(child: Text(_error ?? _msg!, style: const TextStyle(fontSize: 12, color: Colors.white))),
+                  InkWell(
+                    onTap: () => setState(() {
+                      _error = null;
+                      _msg = null;
+                    }),
+                    child: const Icon(Icons.close, size: 16, color: Colors.white70),
+                  ),
+                ],
+              ),
+            ),
+
+          // 2. PREVIEW STAGE (Pure Black Canvas)
+          // The preview keeps one fixed height (a share of the screen); only the timeline below grows or shrinks.
+          SizedBox(
+            height: (MediaQuery.of(context).size.height * 0.34).clamp(170.0, 340.0),
+            child: Container(
+              color: Colors.black,
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: _buildConcatPreviewCanvas(c, dur),
+            ),
+          ),
+
+          // 3. TRANSPORT BAR (00:00 / 00:00 | ▶ | Undo Redo Fullscreen)
+          Container(
+            height: 46,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            color: bg,
+            child: Row(
+              children: [
+                Text(
+                  '${_clockMs(pos)} / ${_clockMs(dur)}',
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: [ui.FontFeature.tabularFigures()],
+                  ),
+                ),
+                const Spacer(),
+                IconButton(
+                  iconSize: 30,
+                  onPressed: _togglePlay,
+                  icon: Icon(
+                    c != null && c.value.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                    color: Colors.white,
+                  ),
+                ),
+                const Spacer(),
+                IconButton(
+                  tooltip: 'Undo',
+                  onPressed: _undo.isEmpty ? null : _undoOp,
+                  icon: Icon(Icons.undo_rounded, size: 20, color: _undo.isEmpty ? Colors.white24 : Colors.white),
+                ),
+                IconButton(
+                  tooltip: 'Redo',
+                  onPressed: _redo.isEmpty ? null : _redoOp,
+                  icon: Icon(Icons.redo_rounded, size: 20, color: _redo.isEmpty ? Colors.white24 : Colors.white),
+                ),
+                IconButton(
+                  tooltip: 'Fullscreen',
+                  onPressed: c == null
+                      ? null
+                      : () => Navigator.of(context).push(MaterialPageRoute<void>(
+                            builder: (_) => TeFullscreenPage(controller: c, ops: _plan.ops, durMs: dur),
+                          )),
+                  icon: const Icon(Icons.crop_square_rounded, size: 20, color: Colors.white),
+                ),
+              ],
+            ),
+          ),
+
+          // 4. TIMELINE + COVER / + ADD MEDIA AREA
+          Expanded(
+            flex: 1,
+            child: Container(
+              color: bg,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TeTimeline(
+                      durMs: dur,
+                      posMs: _posMs,
+                      playing: c?.value.isPlaying ?? false,
+                      ops: _plan.ops,
+                      subs: _subs,
+                      pieces: _tl.pieces,
+                      selectedId: _selId,
+                      onSeek: _seek,
+                      onSelect: (id) => setState(() => _selId = id.isEmpty ? null : id),
+                      onResize: (o, s, e, save) => _changeOp(o.copyWith(startMs: s, endMs: e), save),
+                      onTrim: _trimPiece,
+                    ),
+                    // Cover + Add media row matching Concat screenshot
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(
+                        children: [
+                          InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: _coverMenu,
+                            child: Container(
+                              width: 56,
+                              height: 52,
+                              clipBehavior: Clip.antiAlias,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF1C1E22),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: Colors.white12),
+                              ),
+                              alignment: Alignment.bottomCenter,
+                              child: Stack(fit: StackFit.expand, children: [
+                                if (_cover != null)
+                                  Image.file(File(_cover!), fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+                                Align(
+                                  alignment: Alignment.bottomCenter,
+                                  child: Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.symmetric(vertical: 2),
+                                    color: _cover != null ? Colors.black54 : Colors.transparent,
+                                    child: const Text('Cover', textAlign: TextAlign.center, style: TextStyle(color: Colors.white70, fontSize: 10.5)),
+                                  ),
+                                ),
+                              ]),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: _addPiece,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 38,
+                                  height: 38,
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: const Icon(Icons.add_rounded, color: Colors.black, size: 24),
+                                ),
+                                const SizedBox(width: 10),
+                                const Text('Add media', style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w500)),
+                              ],
+                            ),
+                          ),
+                          const Spacer(),
+                          if (issues.isNotEmpty)
+                            IconButton(
+                              tooltip: 'စစ်ဆေးချက် ${issues.length} ခု',
+                              visualDensity: VisualDensity.compact,
+                              icon: const Icon(Icons.warning_amber_rounded, color: DfColors.warn, size: 22),
+                              onPressed: () => showDialog<void>(
+                                context: context,
+                                builder: (ctx) => AlertDialog(
+                                  title: const Text('စစ်ဆေးချက်'),
+                                  content: SingleChildScrollView(
+                                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                                      for (final i in issues)
+                                        Padding(
+                                          padding: const EdgeInsets.only(bottom: 6),
+                                          child: Text(
+                                            '${i.severity == Severity.error ? '✗' : '⚠'} ${i.message}',
+                                            style: TextStyle(fontSize: 13, color: i.severity == Severity.error ? DfColors.danger : DfColors.warn),
+                                          ),
+                                        ),
+                                    ]),
+                                  ),
+                                  actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('ပိတ်')) ],
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          // 5. SLIDE-UP CONTEXT DRAWER (Opens when a bottom tab or selected op is active)
+          if (_concatTab != null || sel != null)
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.36),
+              child: Container(
+                decoration: const BoxDecoration(
+                  color: Color(0xFF121417),
+                  border: Border(top: BorderSide(color: Colors.white12)),
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 8, 4),
+                      child: Row(
+                        children: [
+                          InkWell(
+                            onTap: () => setState(() {
+                              _concatTab = null;
+                              _selId = null;
+                            }),
+                            child: const Icon(Icons.close_rounded, color: Colors.white70, size: 20),
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            _concatTab != null
+                                ? _concatTabTitle(_concatTab!)
+                                : (sel?.tool.title ?? 'Edit'),
+                            style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700),
+                          ),
+                          const Spacer(),
+                          InkWell(
+                            onTap: () => setState(() => _concatTab = null),
+                            child: Container(
+                              width: 28,
+                              height: 28,
+                              decoration: const BoxDecoration(color: lime, shape: BoxShape.circle),
+                              child: const Icon(Icons.check_rounded, color: Colors.black, size: 18),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                        child: _buildConcatDrawerBody(remapped),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+          // 6. BOTTOM ACTION BAR (Context-Sensitive Clip Bar when selected, else Scrollable Root Bar)
+          Container(
+            height: 78,
+            decoration: const BoxDecoration(
+              color: barBg,
+              border: Border(top: BorderSide(color: Colors.white10)),
+            ),
+            child: sel != null
+                ? ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    children: [
+                      _concatActionItem('Back', Icons.chevron_left_rounded, () => setState(() {
+                        _selId = null;
+                        _concatTab = null;
+                      })),
+                      _concatActionItem('Split', Icons.content_cut_rounded, () => _quickAdd(TransformTool.smartCut)),
+                      _concatActionItem('Speed', Icons.speed_rounded, () => _quickAdd(TransformTool.speedChange)),
+                      _concatActionItem('Delete', Icons.delete_outline_rounded, () => _setPlan(_plan.removeOp(sel.id))),
+                      _concatActionItem('Duplicate', Icons.copy_rounded, () {
+                        final dup = TransformOp(
+                          id: DateTime.now().microsecondsSinceEpoch.toString(),
+                          tool: sel.tool,
+                          startMs: sel.startMs,
+                          endMs: sel.endMs,
+                          note: sel.note,
+                          params: {...sel.params},
+                          status: sel.status,
+                          source: sel.source,
+                          extra: sel.extra,
+                        );
+                        _setPlan(_plan.copyWith(ops: [..._plan.ops, dup]));
+                      }),
+                      _concatNavItem('effects', 'Effects', Icons.auto_awesome_outlined),
+                      _concatNavItem('filters', 'Filters', Icons.filter_vintage_outlined),
+                      _concatNavItem('adjust', 'Adjust', Icons.tune_rounded),
+                      _concatNavItem('opacity', 'Opacity', Icons.opacity_rounded),
+                      _concatActionItem('Flip', Icons.flip_rounded, () => _quickAdd(TransformTool.mirrorFlip)),
+                      _concatNavItem('animation', 'Animation', Icons.animation_rounded),
+                      _concatActionItem('Crop', Icons.crop_rounded, () => _quickAdd(TransformTool.cropReframe)),
+                      _concatNavItem('mask', 'Mask', Icons.masks_outlined),
+                      _concatActionItem('Freeze', Icons.pause_circle_outline_rounded, () => _quickAdd(TransformTool.freezeFrame)),
+                      _concatNavItem('transitions', 'Transition', Icons.compare_arrows_rounded),
+                    ],
+                  )
+                : ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    children: [
+                      _concatNavItem('edit', 'Edit', Icons.content_cut_rounded),
+                      _concatNavItem('audio', 'Audio', Icons.music_note_rounded),
+                      _concatNavItem('text', 'Text', Icons.title_rounded),
+                      _concatNavItem('stickers', 'Stickers', Icons.sticky_note_2_outlined),
+                      _concatNavItem('overlay', 'Overlay', Icons.photo_library_outlined),
+                      _concatNavItem('effects', 'Effects', Icons.auto_awesome_outlined),
+                      _concatNavItem('filters', 'Filters', Icons.filter_vintage_outlined),
+                      _concatNavItem('captions', 'Captions', Icons.closed_caption_outlined),
+                      _concatNavItem('transitions', 'Transitions', Icons.compare_arrows_rounded),
+                      _concatNavItem('aspect', 'Aspect', Icons.aspect_ratio_rounded),
+                      _concatNavItem('background', 'Background', Icons.palette_outlined),
+                      _concatNavItem('adjust', 'Adjust', Icons.tune_rounded),
+                      _concatActionItem('Media', Icons.add_photo_alternate_outlined, _addPiece),
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _concatTabTitle(String tab) => switch (tab) {
+        'edit' => 'Edit',
+        'audio' => 'Audio',
+        'text' => 'Text & Subtitles',
+        'stickers' => 'Stickers & Shapes',
+        'overlay' => 'Overlay',
+        'effects' => 'Effects',
+        'filters' => 'Filters',
+        'captions' => 'Auto Captions',
+        'transitions' => 'Transitions',
+        'aspect' => 'Aspect Ratio',
+        'background' => 'Background',
+        'adjust' => 'Adjust',
+        'opacity' => 'Opacity',
+        'animation' => 'Animation',
+        'mask' => 'Mask',
+        _ => 'Editor',
+      };
+
+  Widget _concatActionItem(String label, IconData icon, VoidCallback onTap) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: Colors.white70, size: 28),
+            const SizedBox(height: 4),
+            Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w500)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _concatNavItem(String id, String label, IconData icon) {
+    final active = _concatTab == id;
+    final col = active ? const Color(0xFFA3E635) : Colors.white70;
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: () => setState(() => _concatTab = _concatTab == id ? null : id),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: col, size: 28),
+            const SizedBox(height: 4),
+            Text(label, style: TextStyle(color: col, fontSize: 12, fontWeight: active ? FontWeight.w700 : FontWeight.w500)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildConcatPreviewCanvas(VideoPlayerController? c, int dur) {
+    if (_previewError != null) {
+      return Text(_previewError!, style: const TextStyle(color: DfColors.warn, fontSize: 13));
+    }
+    if (c == null) {
+      return const Center(child: CircularProgressIndicator(color: Color(0xFFA3E635)));
+    }
+    final ops = _plan.ops;
+    final crop = previewCrop(ops, _posMs);
+    final look = previewLook(ops, _posMs);
+    final blur = previewBlur(ops, _posMs);
+    final flip = previewFlip(ops, _posMs);
+    final motions = previewMotions(ops, _posMs);
+    final badges = previewBadges(ops, _posMs);
+    final cutting = opsAt(ops, _posMs).any((o) => o.tool == TransformTool.smartCut);
+    final sel = _selected;
+    final cropEdit = (sel != null && sel.tool == TransformTool.cropReframe && opsAt([sel], _posMs).isNotEmpty) ? sel : null;
+    final sub = _currentSubtitle;
+
+    Widget video = VideoPlayer(c);
+    // The selected preview-only effect, else the one that covers the whole video (it stays on after deselecting).
+    final fxOp = (sel != null && isPreviewOnlyOp(sel)) ? sel : _plan.ops.where((o) => _isWhole(o) && isPreviewOnlyOp(o)).firstOrNull;
+    final activeConcatId = fxOp?.params['concatId'] as String?;
+    final activeConcatKind = (fxOp?.params['concatKind'] as String?) ?? 'effect';
+    final activeConcatPct = ((fxOp?.params['intensity'] as num?) ?? 50).toDouble();
+    final fxState = (fxOp != null && activeConcatId != null && opsAt([fxOp], _posMs).isNotEmpty)
+        ? ConcatEffectEngine.evaluate(
+            effectId: activeConcatId,
+            kind: activeConcatKind,
+            intensityPct: activeConcatPct,
+            posMs: _posMs,
+          )
+        : null;
+    if (fxState != null) {
+      if (fxState.colorMatrix != null) {
+        video = ColorFiltered(colorFilter: ColorFilter.matrix(fxState.colorMatrix!), child: video);
+      }
+      if (fxState.blurSigma > 0.1) {
+        video = ImageFiltered(
+          imageFilter: ui.ImageFilter.blur(sigmaX: fxState.blurSigma, sigmaY: fxState.blurSigma),
+          child: video,
+        );
+      }
+      if (fxState.flipH || fxState.flipV) {
+        video = Transform.scale(scaleX: fxState.flipH ? -1.0 : 1.0, scaleY: fxState.flipV ? -1.0 : 1.0, child: video);
+      }
+      if (fxState.zoom != 1.0 || fxState.panX != 0.0 || fxState.panY != 0.0 || fxState.rotationDeg != 0.0) {
+        video = FractionalTranslation(
+          translation: Offset(fxState.panX, fxState.panY),
+          child: Transform.rotate(
+            angle: fxState.rotationDeg * math.pi / 180.0,
+            child: Transform.scale(scale: fxState.zoom, child: video),
+          ),
+        );
+      }
+      if (fxState.tintColor != null && fxState.tintAlpha > 0.005) {
+        video = Stack(
+          fit: StackFit.expand,
+          children: [
+            video,
+            IgnorePointer(child: ColoredBox(color: fxState.tintColor!.withValues(alpha: fxState.tintAlpha))),
+          ],
+        );
+      }
+    }
+    if (look != null) video = ColorFiltered(colorFilter: ColorFilter.matrix(lookMatrix(look)), child: video);
+    if (crop != null) {
+      video = FractionalTranslation(
+        translation: Offset((0.5 - crop.cx) * crop.zoom, (0.5 - crop.cy) * crop.zoom),
+        child: Transform.scale(scale: crop.zoom, child: video),
+      );
+    }
+    if (blur != null) video = ImageFiltered(imageFilter: ui.ImageFilter.blur(sigmaX: blur * 0.4, sigmaY: blur * 0.4), child: video);
+    if (flip != null) video = Transform.scale(scaleX: flip.h ? -1.0 : 1.0, scaleY: flip.v ? -1.0 : 1.0, child: video);
+    video = _withCamera(video, motions);
+
+    return AspectRatio(
+      aspectRatio: c.value.aspectRatio == 0 ? 16 / 9 : c.value.aspectRatio,
+      child: LayoutBuilder(builder: (ctx, bc) {
+        final w = bc.maxWidth;
+        final h = bc.maxHeight;
+        return ClipRect(
+          child: Stack(fit: StackFit.expand, children: [
+            const ColoredBox(color: Colors.black),
+            video,
+            if (cropEdit != null)
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onScaleStart: (d) {
+                    _cropStart = previewCrop([cropEdit], _posMs) ?? CropFrame(1.5, 0.5, 0.5);
+                    _cropFocal0 = d.focalPoint;
+                  },
+                  onScaleUpdate: (d) {
+                    final st = _cropStart;
+                    if (st == null) return;
+                    final z = (st.zoom * d.scale).clamp(1.0, 3.0).toDouble();
+                    final mv = d.focalPoint - _cropFocal0;
+                    final f = CropFrame(z, st.cx - mv.dx / (w * z), st.cy - mv.dy / (h * z)).fitted;
+                    double r(double v) => double.parse(v.toStringAsFixed(3));
+                    _changeOp(cropEdit.copyWith(params: {...cropEdit.params, 'zoom': r(f.zoom), 'cx': r(f.cx), 'cy': r(f.cy)}), false);
+                  },
+                  onScaleEnd: (_) {
+                    _cropStart = null;
+                    final cur = _selected;
+                    if (cur != null) _changeOp(cur, true);
+                  },
+                ),
+              ),
+            if (cutting) const ColoredBox(color: Color(0x99000000)),
+            for (final m in motions) _motionOverlay(m, w, h),
+            if (sub != null && _tl.burnSubtitles)
+              Align(
+                alignment: _tl.style.top ? Alignment.topCenter : Alignment.bottomCenter,
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(10, _tl.style.top ? 24 : 4, 10, 8),
+                  child: Text(
+                    sub,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white, fontSize: 14, shadows: [Shadow(blurRadius: 4, color: Colors.black)]),
+                  ),
+                ),
+              ),
+            if (badges.isNotEmpty)
+              Positioned(
+                top: 6,
+                left: 6,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  for (final b in badges)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 3),
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(8)),
+                      child: Text(b, style: const TextStyle(fontSize: 11, color: Color(0xFFA3E635))),
+                    ),
+                ]),
+              ),
+          ]),
+        );
+      }),
+    );
+  }
+
+  Widget _concatChipBtn(String label, IconData icon, VoidCallback onTap) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1C1E22),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.white10),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 17, color: Colors.white),
+            const SizedBox(width: 6),
+            Text(label, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildConcatDrawerBody(List<SrtEntry> remapped) {
+    final body = _concatDrawerInner(remapped);
+    if (_concatTab == 'effects' || _concatTab == 'filters' || _concatTab == 'transitions' || _concatTab == 'audio') {
+      final sel = _selected;
+      final only = sel != null && isPreviewOnlyOp(sel);
+      final audioOp = sel != null && isAudioFxOp(sel);
+      final textureOp = sel != null && sel.tool == TransformTool.motionGraphics && sel.params['kind'] == 'texture';
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Container(
+          margin: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(color: (only ? DfColors.warn : Colors.white).withValues(alpha: only ? 0.14 : 0.06), borderRadius: BorderRadius.circular(8)),
+          child: Text(
+            only
+                ? 'ရွေးထားတဲ့ effect က preview မှာပဲ ပေါ်မယ်၊ export လုပ်တဲ့ ဗီဒီယိုထဲ မပါသေးပါဘူး။'
+                : textureOp
+                    ? 'ဒီ texture (grain / film / VHS / dots / flare) က export လုပ်တဲ့ ဗီဒီယိုထဲမှာပဲ ပေါ်မယ်၊ editor preview မှာ မပေါ်ပါဘူး။ ပုံစံကို မူရင်းနဲ့ အတိအကျ မတူဘဲ ပုံပေါ်မှာ ခင်းထားတဲ့ layer ပါ။'
+                : audioOp
+                    ? 'အသံ effect က export လုပ်တဲ့ ဗီဒီယိုထဲမှာပဲ ပါမယ်၊ editor ထဲမှာ မကြားရပါဘူး (preview မှာ အသံ မပြောင်းပါ)။'
+                    : _concatTab == 'audio'
+                        ? 'Audio FX ၂၄ ခု က export ထဲ ပါမယ် (Normalize Loudness မပါသေးပါ)။ ရွေးလိုက်ရင် ဗီဒီယိုတစ်ခုလုံး (အစ→အဆုံး) မှာ သက်ရောက်မယ်၊ တခြားဟာ ထပ်ရွေးရင် အစားထိုးမယ်၊ ရွေးထားတာကို ထပ်နှိပ်ရင် ပြန်ဖြုတ်မယ်။ ဖုန်းပေါ်မှာ ကိုယ်တိုင် နားထောင်ပြီး စစ်ပါ။'
+                        : (_concatTab == 'transitions'
+                    ? 'Fade to Black / White၊ Flash၊ Film Burn၊ Light Leak Flash၊ Light Leak (၆ ခု) က export ထဲ ပါမယ် (ဖြတ်တဲ့နေရာမှာ အရောင်ထဲ ဝင်ပြီး ပြန်ထွက်တာ၊ strength နဲ့ အရှည်ညှိ)။ ကျန်တဲ့ (👁) Dissolve၊ Wipe၊ Push၊ Spin စတာတွေက shot နှစ်ခု တစ်ပြိုင်နက် လိုလို့ preview ပဲ။'
+                    : 'အပေါ်မှာ 👁 မပါတဲ့ ဟာတွေက export ထဲ ပါမယ် (Filter အားလုံး၊ Mirror၊ Gaussian Blur၊ Contrast၊ Exposure၊ Saturation၊ White Balance၊ Vignette၊ Shake၊ Impact၊ Zoom Pulse၊ Glitch၊ Flash၊ Flicker၊ Strobe စသည်)။ 👁 ပါတာတွေက preview ပဲ။ Concat ရဲ့ မူရင်းနဲ့ အတိအကျ မတူဘဲ ခန့်မှန်းထားတဲ့ look/လှုပ်ရှားမှုပါ။'),
+            style: TextStyle(color: only ? DfColors.warn : Colors.white60, fontSize: 11.5),
           ),
         ),
-      ],
+        _wholeChips(),
+        body,
+      ]);
+    }
+    return body;
+  }
+
+  /// The effects / filters / audio effects that cover the whole video (they are not on the timeline): tap one to adjust
+  /// its strength, the x takes it off.
+  Widget _wholeChips() {
+    final whole = [for (final o in _plan.ops) if (_isWhole(o)) o];
+    if (whole.isEmpty) return const SizedBox.shrink();
+    String nameOf(TransformOp o) {
+      final id = o.params['concatId'];
+      for (final it in ConcatEffectsCatalogue.byTab('All')) {
+        if (it.id == id) return it.name;
+      }
+      return 'Effect';
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        const Text('တစ်ခုလုံးမှာ:', style: TextStyle(color: Colors.white54, fontSize: 11.5)),
+        for (final o in whole)
+          InputChip(
+            key: ValueKey('whole-${o.id}'),
+            label: Text(nameOf(o), style: const TextStyle(fontSize: 12)),
+            selected: _selId == o.id,
+            onPressed: () => setState(() => _selId = o.id),
+            onDeleted: () => _removeWhole(o.id),
+            visualDensity: VisualDensity.compact,
+          ),
+      ]),
     );
+  }
+
+  Widget _concatBar(String initTab) {
+    return TeConcatEffectsBar(
+      selectedOp: _selected,
+      initialTab: initTab,
+      onApplyPreset: _applyConcat,
+      onIntensityChanged: (op, pct, save) {
+        final id = op.params['concatId'];
+        final kind = (op.params['concatKind'] as String?) ?? 'effect';
+        if (id is String) {
+          final plan = concatExportPlan(id, kind, pct);
+          if (plan != null && plan.tool == op.tool) {
+            _changeOp(_withSpan(op.copyWith(params: {...op.params, ...plan.params}), plan.spanMs), save);
+            return;
+          }
+        }
+        _changeOp(op.copyWith(params: {...op.params, 'intensity': pct.round()}), save);
+      },
+    );
+  }
+
+  Widget _concatDrawerInner(List<SrtEntry> remapped) {
+    final sel = _selected;
+    final mg = TransformTool.motionGraphics;
+
+    if (_concatTab == 'effects' || _concatTab == 'filters' || _concatTab == 'transitions') {
+      final initTab = _concatTab == 'filters'
+          ? 'Filters'
+          : (_concatTab == 'transitions' ? 'Transitions' : 'Effects');
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _concatBar(initTab),
+        ],
+      );
+    }
+
+    if (_concatTab == 'captions') {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            _concatChipBtn('Open Subtitle Studio', Icons.closed_caption_rounded, () {
+              Navigator.of(context)
+                  .push(MaterialPageRoute<void>(builder: (_) => SubtitleStudioScreen(project: widget.project)))
+                  .then((_) => _load());
+            }),
+            _concatChipBtn('Sub Offset', Icons.schedule_rounded, _subOffset),
+          ]),
+          SwitchListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Burn Captions into Video', style: TextStyle(color: Colors.white, fontSize: 13)),
+            subtitle: Text('${remapped.length} caption lines', style: const TextStyle(color: Colors.white54, fontSize: 11.5)),
+            value: _tl.burnSubtitles,
+            onChanged: (v) => _set(_tl.copyWith(burnSubtitles: v)),
+          ),
+          TeMiniSlider(
+            label: 'စာတန်း အရွယ်',
+            value: _tl.style.size,
+            min: 0.03,
+            max: 0.09,
+            onChanged: (v, save) {
+              if (save) _set(_tl.copyWith(style: _tl.style.copyWith(size: v)));
+            },
+          ),
+          Wrap(spacing: 8, children: [
+            ChoiceChip(label: const Text('အောက်'), selected: !_tl.style.top, onSelected: (_) => _set(_tl.copyWith(style: _tl.style.copyWith(top: false)))),
+            ChoiceChip(label: const Text('အပေါ်'), selected: _tl.style.top, onSelected: (_) => _set(_tl.copyWith(style: _tl.style.copyWith(top: true)))),
+          ]),
+        ],
+      );
+    }
+
+    if (_concatTab == 'aspect') {
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final (label, r) in canvasAspects)
+            ChoiceChip(label: Text(label), selected: _canvas.ratio == r, onSelected: (_) => _setCanvas(_canvas.copyWith(ratio: r))),
+        ]),
+        const SizedBox(height: 10),
+        const Text(
+          'Export လုပ်တဲ့ ဗီဒီယိုက ဒီပုံသဏ္ဍာန်နဲ့ ထွက်မယ်။ Export စာမျက်နှာမှာ ထပ်ပြောင်းလို့ရတယ်။ ဒီ preview က မူရင်းပုံသဏ္ဍာန်နဲ့ပဲ ပြနေမယ်။',
+          style: TextStyle(color: Colors.white54, fontSize: 12),
+        ),
+      ]);
+    }
+
+    if (_concatTab == 'background') {
+      final solid = _canvas.ratio != OutRatio.original && _canvas.fill == FillMode.bars;
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final (label, f) in canvasFills)
+            ChoiceChip(label: Text(label), selected: _canvas.fill == f, onSelected: (_) => _setCanvas(_canvas.copyWith(fill: f))),
+        ]),
+        if (_canvas.fill == FillMode.bars) ...[
+          const SizedBox(height: 10),
+          Wrap(spacing: 10, runSpacing: 10, children: [
+            for (final c in canvasBgColors)
+              GestureDetector(
+                onTap: () => _setCanvas(_canvas.copyWith(bgColor: c)),
+                child: Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: Color(c),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: _canvas.bgColor == c ? DfColors.lime : Colors.white24, width: _canvas.bgColor == c ? 2.4 : 1),
+                  ),
+                ),
+              ),
+          ]),
+        ],
+        const SizedBox(height: 10),
+        Text(
+          _canvas.ratio == OutRatio.original
+              ? 'ပုံသဏ္ဍာန်ကို မူရင်းအတိုင်း ထားထားလို့ ဖြည့်စရာနေရာ မရှိပါဘူး။ Aspect ထဲမှာ 9:16 စသဖြင့် ရွေးမှ ဒီရွေးချယ်မှု အလုပ်လုပ်မယ်။'
+              : solid
+                  ? 'ရွေးထားတဲ့ ပုံသဏ္ဍာန်နဲ့ ဗီဒီယိုပုံ မကိုက်တဲ့ နေရာ (အနားတွေ) ကို ရွေးထားတဲ့ အရောင်နဲ့ ဖြည့်ပြီး export လုပ်မယ်။ Preview မှာ မပြပါ။'
+                  : 'ရွေးထားတဲ့ ပုံသဏ္ဍာန်နဲ့ ဗီဒီယိုပုံ မကိုက်တဲ့ နေရာကို ဒီလိုဖြည့်ပြီး export လုပ်မယ်။',
+          style: const TextStyle(color: Colors.white54, fontSize: 11.5),
+        ),
+      ]);
+    }
+
+    if (_concatTab == 'opacity') {
+      if (sel == null || sel.tool != TransformTool.motionGraphics) {
+        return const Text(
+          'Opacity ကို စာ၊ ပုံ၊ ပုံသဏ္ဌာန် (motion graphic) တစ်ခု timeline မှာ ရွေးမှ သုံးလို့ရပါတယ်။',
+          style: TextStyle(color: Colors.white70, fontSize: 12.5),
+        );
+      }
+      final cur = sel.params['opacity'] is num ? (sel.params['opacity'] as num).toDouble().clamp(0.0, 1.0).toDouble() : 1.0;
+      return TeMiniSlider(
+        key: ValueKey('${sel.id}/opacity'),
+        label: 'Opacity',
+        value: cur,
+        min: 0,
+        max: 1,
+        onChanged: (v, save) => _changeOp(sel.copyWith(params: {...sel.params, 'opacity': double.parse(v.toStringAsFixed(2))}), save),
+      );
+    }
+
+    if (_concatTab == 'animation') {
+      const animKinds = {'label', 'arrow', 'image', 'box', 'circle'};
+      final ok = sel != null && sel.tool == TransformTool.motionGraphics && animKinds.contains(sel.params['kind'] ?? 'label');
+      if (!ok) {
+        return const Text(
+          'Animation ကို စာ၊ မြှား၊ ပုံ၊ box/circle (motion graphic) တစ်ခု timeline မှာ ရွေးမှ သုံးလို့ရပါတယ်။',
+          style: TextStyle(color: Colors.white60, fontSize: 12.5),
+        );
+      }
+      final curPhase = sel.params['animTab'] is String && animPhaseNames.contains(sel.params['animTab']) ? sel.params['animTab'] as String : 'In';
+      final curAnim = sel.params['anim'] is String && animPresetNames.contains(sel.params['anim']) ? sel.params['anim'] as String : 'None';
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              for (final t in animPhaseNames)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(t),
+                    selected: curPhase == t,
+                    onSelected: (_) => _changeOp(sel.copyWith(params: {...sel.params, 'animTab': t}), true),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final a in animPresetNames)
+                ChoiceChip(
+                  label: Text(a),
+                  selected: curAnim == a,
+                  onSelected: (_) => _changeOp(sel.copyWith(params: {...sel.params, 'animTab': curPhase, 'anim': a}), true),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'In = စပေါ်ချိန်၊ Out = ပျောက်ခါနီး (၀.၅ စက္ကန့်)၊ Loop = ပေါ်နေတဲ့ကာလ အကုန် ထပ်ခါထပ်ခါ။ တစ်ခုကို တစ်မျိုးပဲ။',
+            style: TextStyle(color: Colors.white54, fontSize: 11.5),
+          ),
+        ],
+      );
+    }
+
+    if (_concatTab == 'mask') {
+      final isMask = sel != null && sel.tool == TransformTool.motionGraphics && sel.params['kind'] == 'spot' && sel.params['mask'] is String;
+      final cur = isMask ? sel.params['mask'] as String : 'None';
+      void pick(String name) {
+        final mp = maskParams(name);
+        if (mp == null) {
+          // None: takes away the mask the selected clip has (a plain spot that is not a mask stays).
+          if (isMask) _setPlan(_plan.removeOp(sel.id));
+          return;
+        }
+        if (sel != null && sel.tool == TransformTool.motionGraphics && sel.params['kind'] == 'spot') {
+          _changeOp(sel.copyWith(params: {...sel.params, ...mp}), true);
+        } else {
+          _quickAdd(mg, kind: 'spot', extra: {...mp, 'ar': name == 'Circle' ? 1.0 : 0.6, 'size': 0.6});
+        }
+      }
+
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final m in maskNames) ChoiceChip(label: Text(m), selected: cur == m, onSelected: (_) => pick(m)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'ပုံက ရွေးထားတဲ့ shape ထဲမှာပဲ ပေါ်ပြီး ပြင်ပ အနက်ရောင်။ အလယ်ခလုတ်နဲ့ ရွှေ့၊ အပေါ်က slider နဲ့ အကျယ်ညှိ။ Line = မျဉ်းအောက်ပိုင်းပဲ ပေါ်၊ Band = အလျားလိုက် တန်း။ Mask တစ်ခုကို timeline က အပိုင်းတစ်ခုပေါ်မှာ ချထားတာပါ။',
+            style: TextStyle(color: Colors.white54, fontSize: 11.5),
+          ),
+        ],
+      );
+    }
+
+    if (_concatTab == 'adjust') {
+      return Wrap(spacing: 8, runSpacing: 8, children: [
+        _concatChipBtn('Color Grade', Icons.brightness_6_rounded, () => _quickAdd(TransformTool.colorGrade)),
+        _concatChipBtn('Blur', Icons.blur_on_rounded, () => _quickAdd(TransformTool.blur)),
+        _concatChipBtn('Vignette', Icons.vignette_rounded, () => _quickAdd(mg, kind: 'vignette')),
+        _concatChipBtn('Tint', Icons.invert_colors_rounded, () => _quickAdd(mg, kind: 'tint')),
+      ]);
+    }
+
+    if (_concatTab == 'edit') {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            _concatChipBtn('Zoom', Icons.zoom_in, () => _quickAdd(TransformTool.cropReframe)),
+            _concatChipBtn('Speed', Icons.speed, () => _quickAdd(TransformTool.speedChange)),
+            _concatChipBtn('Flip', Icons.flip, () => _quickAdd(TransformTool.mirrorFlip)),
+            _concatChipBtn('Freeze', Icons.pause_circle_outline, () => _quickAdd(TransformTool.freezeFrame)),
+            _concatChipBtn('Cut', Icons.content_cut, () => _quickAdd(TransformTool.smartCut)),
+            _concatChipBtn('Video Index', Icons.video_library_outlined, _fromIndex),
+            _concatChipBtn('+ Piece', Icons.add_box_outlined, _addPiece),
+          ]),
+          if (_tl.pieces.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            for (var i = 0; i < _tl.pieces.length; i++) _pieceRow(i),
+          ],
+          if (_plan.ops.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            TeOpsSection(
+              project: widget.project,
+              plan: _plan,
+              posMs: _posMs,
+              onPlan: _setPlan,
+              onSeek: _seek,
+              onSelect: (id) => setState(() => _selId = id),
+              selectedId: _selId,
+            ),
+          ],
+        ],
+      );
+    }
+
+    if (_concatTab == 'audio') {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            _concatChipBtn('Stage 3 Voice', Icons.record_voice_over_rounded, _voicesFromStage3),
+            _concatChipBtn('Music', Icons.music_note_rounded, _pickMusic),
+            _concatChipBtn('Sound FX', Icons.audiotrack_rounded, () => _addViaDialog(TransformTool.soundDesign)),
+            if (_tl.pieces.isNotEmpty && _tl.voices.isNotEmpty)
+              _concatChipBtn('Fit to Voice', Icons.sync_rounded, _fitToVoices),
+          ]),
+          const SizedBox(height: 8),
+          _slider('Original', _tl.originalVolume, (v) => _set(_tl.copyWith(originalVolume: v))),
+          if (_tl.music != null) ...[
+            Text('${_tl.music!.name} · ${_t(_tl.music!.durationMs)}', style: const TextStyle(fontSize: 12, color: Colors.white70)),
+            _slider('Music', _tl.music!.volume, (v) => _set(_tl.copyWith(music: _tl.music!.copyWith(volume: v)))),
+          ],
+          for (var i = 0; i < _tl.voices.length; i++) _voiceRow(i),
+          const SizedBox(height: 10),
+          const Text('Audio FX — ရွေးထားတဲ့ ဗီဒီယိုအပိုင်း (အချိန်ပိုင်း) ရဲ့ မူရင်းအသံကို ပြောင်းမယ်', style: TextStyle(fontSize: 12, color: Colors.white70)),
+          const SizedBox(height: 6),
+          _concatBar('Audio FX'),
+        ],
+      );
+    }
+
+    if (_concatTab == 'text') {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            _concatChipBtn('+ Text', Icons.title_rounded, () => _quickAdd(mg, kind: 'label')),
+            _concatChipBtn('Subtitle Studio', Icons.closed_caption_rounded, () {
+              Navigator.of(context)
+                  .push(MaterialPageRoute<void>(builder: (_) => SubtitleStudioScreen(project: widget.project)))
+                  .then((_) => _load());
+            }),
+            _concatChipBtn('Sub Offset', Icons.schedule_rounded, _subOffset),
+            _concatChipBtn('+ Corner', Icons.subtitles_outlined, () => _editCorner(null)),
+          ]),
+          SwitchListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Burn Subtitles', style: TextStyle(color: Colors.white, fontSize: 13)),
+            subtitle: Text('${remapped.length} lines', style: const TextStyle(color: Colors.white54, fontSize: 11.5)),
+            value: _tl.burnSubtitles,
+            onChanged: (v) => _set(_tl.copyWith(burnSubtitles: v)),
+          ),
+          TeMiniSlider(
+            label: 'စာတန်း အရွယ်',
+            value: _tl.style.size,
+            min: 0.03,
+            max: 0.09,
+            onChanged: (v, save) {
+              if (save) _set(_tl.copyWith(style: _tl.style.copyWith(size: v)));
+            },
+          ),
+          Wrap(spacing: 8, children: [
+            ChoiceChip(label: const Text('အောက်'), selected: !_tl.style.top, onSelected: (_) => _set(_tl.copyWith(style: _tl.style.copyWith(top: false)))),
+            ChoiceChip(label: const Text('အပေါ်'), selected: _tl.style.top, onSelected: (_) => _set(_tl.copyWith(style: _tl.style.copyWith(top: true)))),
+          ]),
+        ],
+      );
+    }
+
+    if (_concatTab == 'stickers') {
+      return Wrap(spacing: 8, runSpacing: 8, children: [
+        _concatChipBtn('Emoji Sticker', Icons.emoji_emotions_outlined, _stickers),
+        _concatChipBtn('Border', Icons.filter_frames, _frames),
+        _concatChipBtn('Arrow', Icons.arrow_forward, () => _quickAdd(mg, kind: 'arrow')),
+        _concatChipBtn('Box', Icons.crop_square, () => _quickAdd(mg, kind: 'box')),
+        _concatChipBtn('Circle', Icons.circle_outlined, () => _quickAdd(mg, kind: 'circle')),
+        _concatChipBtn('Spot', Icons.highlight_alt, () => _quickAdd(mg, kind: 'spot')),
+      ]);
+    }
+
+    if (_concatTab == 'overlay') {
+      return Wrap(spacing: 8, runSpacing: 8, children: [
+        _concatChipBtn('Picture (PiP)', Icons.image_outlined, () => _addViaDialog(TransformTool.pictureInPicture)),
+        _concatChipBtn('Logo', Icons.branding_watermark_outlined, _pickLogo),
+        _concatChipBtn('Censor Blur', Icons.visibility_off, () => _quickAdd(mg, kind: 'blurbox')),
+        _concatChipBtn('Tint', Icons.invert_colors, () => _quickAdd(mg, kind: 'tint')),
+        _concatChipBtn('Shade', Icons.gradient, () => _quickAdd(mg, kind: 'shade')),
+      ]);
+    }
+
+    // Default when an effect is selected directly on the timeline
+    if (sel != null && sel.tool == TransformTool.motionGraphics && !isAudioFxOp(sel) && motionSlidersFor(sel.params).isNotEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TeMotionSliders(op: sel, onChange: _changeOp),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: () => setState(() => _motionMore = !_motionMore),
+              icon: Icon(_motionMore ? Icons.expand_less_rounded : Icons.expand_more_rounded, size: 18),
+              label: Text(_motionMore ? 'လျှော့ပြ' : 'စာ၊ အရောင်၊ တခြား ...', style: const TextStyle(fontSize: 12)),
+            ),
+          ),
+          if (_motionMore)
+            TeInlineEditor(
+              compact: true,
+              key: ValueKey(sel.id),
+              op: sel,
+              posMs: _posMs,
+              onChange: _changeOp,
+              onStatus: (st) => _setPlan(_plan.setOpStatus(sel.id, st)),
+              onDelete: () => _setPlan(_plan.removeOp(sel.id)),
+              onClose: () => setState(() => _selId = null),
+              onDetails: () => _selectedDetails(sel),
+            ),
+        ],
+      );
+    }
+    if (sel != null) {
+      return TeInlineEditor(
+        compact: true,
+        key: ValueKey(sel.id),
+        op: sel,
+        posMs: _posMs,
+        onChange: _changeOp,
+        onStatus: (st) => _setPlan(_plan.setOpStatus(sel.id, st)),
+        onDelete: () => _setPlan(_plan.removeOp(sel.id)),
+        onClose: () => setState(() => _selId = null),
+        onDetails: () => _selectedDetails(sel),
+      );
+    }
+    return const SizedBox.shrink();
   }
 
   Widget _stageBox(Widget stage) => widget.pinned
@@ -1147,6 +2356,55 @@ class _EditorPanelState extends State<EditorPanel> {
     final pos = _posMs < 0 ? 0 : (dur > 0 && _posMs > dur ? dur : _posMs);
 
     Widget video = VideoPlayer(c);
+    // The selected preview-only effect, else the one that covers the whole video (it stays on after deselecting).
+    final fxOp = (sel != null && isPreviewOnlyOp(sel)) ? sel : _plan.ops.where((o) => _isWhole(o) && isPreviewOnlyOp(o)).firstOrNull;
+    final activeConcatId = fxOp?.params['concatId'] as String?;
+    final activeConcatKind = (fxOp?.params['concatKind'] as String?) ?? 'effect';
+    final activeConcatPct = ((fxOp?.params['intensity'] as num?) ?? 50).toDouble();
+    final fxState = (fxOp != null && activeConcatId != null && opsAt([fxOp], _posMs).isNotEmpty)
+        ? ConcatEffectEngine.evaluate(
+            effectId: activeConcatId,
+            kind: activeConcatKind,
+            intensityPct: activeConcatPct,
+            posMs: _posMs,
+          )
+        : null;
+    if (fxState != null) {
+      if (fxState.colorMatrix != null) {
+        video = ColorFiltered(colorFilter: ColorFilter.matrix(fxState.colorMatrix!), child: video);
+      }
+      if (fxState.blurSigma > 0.1) {
+        video = ImageFiltered(
+          imageFilter: ui.ImageFilter.blur(sigmaX: fxState.blurSigma, sigmaY: fxState.blurSigma),
+          child: video,
+        );
+      }
+      if (fxState.flipH || fxState.flipV) {
+        video = Transform.scale(
+          scaleX: fxState.flipH ? -1.0 : 1.0,
+          scaleY: fxState.flipV ? -1.0 : 1.0,
+          child: video,
+        );
+      }
+      if (fxState.zoom != 1.0 || fxState.panX != 0.0 || fxState.panY != 0.0 || fxState.rotationDeg != 0.0) {
+        video = FractionalTranslation(
+          translation: Offset(fxState.panX, fxState.panY),
+          child: Transform.rotate(
+            angle: fxState.rotationDeg * math.pi / 180.0,
+            child: Transform.scale(scale: fxState.zoom, child: video),
+          ),
+        );
+      }
+      if (fxState.tintColor != null && fxState.tintAlpha > 0.005) {
+        video = Stack(
+          fit: StackFit.expand,
+          children: [
+            video,
+            IgnorePointer(child: ColoredBox(color: fxState.tintColor!.withValues(alpha: fxState.tintAlpha))),
+          ],
+        );
+      }
+    }
     if (look != null) video = ColorFiltered(colorFilter: ColorFilter.matrix(lookMatrix(look)), child: video);
     if (crop != null) {
       video = FractionalTranslation(
@@ -1157,6 +2415,7 @@ class _EditorPanelState extends State<EditorPanel> {
     // The preview is smaller than the output, so the blur strength is scaled down (an estimate; the render is the real result).
     if (blur != null) video = ImageFiltered(imageFilter: ui.ImageFilter.blur(sigmaX: blur * 0.4, sigmaY: blur * 0.4), child: video);
     if (flip != null) video = Transform.scale(scaleX: flip.h ? -1.0 : 1.0, scaleY: flip.v ? -1.0 : 1.0, child: video);
+    video = _withCamera(video, motions);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -1241,7 +2500,49 @@ class _EditorPanelState extends State<EditorPanel> {
     );
   }
 
+  /// Shake / hit / zoom pulse: the whole picture moves, the same formulas as the renderer (te_camera.dart).
+  Widget _withCamera(Widget video, List<PreviewMotion> motions) {
+    var dx = 0.0, dy = 0.0, sc = 1.0;
+    for (final pm in motions) {
+      if (pm.item.kind != MotionKind.camera) continue;
+      final p = cameraPose(pm.item.fx, pm.item.size, _posMs - pm.startMs, pm.endMs - pm.startMs);
+      dx += p.dx;
+      dy += p.dy;
+      sc *= p.scale;
+    }
+    if (dx == 0 && dy == 0 && sc == 1) return video;
+    return FractionalTranslation(translation: Offset(dx, dy), child: Transform.scale(scale: sc, child: video));
+  }
+
   Widget _motionOverlay(PreviewMotion pm, double w, double h) {
+    Widget raw = _motionOverlayRaw(pm, w, h);
+    var o = pm.item.opacity;
+    final m = pm.item;
+    // In / Out / Loop animation: the same formulas as the renderer (te_motion_anim.dart).
+    final pose = m.anim.isEmpty ? const AnimPose() : animPose(m.anim, m.animPhase, _posMs - pm.startMs, pm.endMs - pm.startMs);
+    if (!pose.isRest) {
+      o *= pose.alpha;
+      raw = Positioned.fill(
+        child: Transform(
+          alignment: Alignment.topLeft,
+          transform: Matrix4.translationValues(pose.dx * w, pose.dy * h, 0),
+          child: Transform(
+            origin: Offset(m.x * w, m.y * h),
+            alignment: Alignment.topLeft,
+            transform: Matrix4.identity()
+              ..rotateZ(pose.rotDeg * math.pi / 180)
+              ..multiply(Matrix4.diagonal3Values(pose.sx, pose.sy, 1)),
+            child: Stack(children: [raw]),
+          ),
+        ),
+      );
+    }
+    if (o >= 1) return raw;
+    // The effect widgets are positioned inside the picture: a full-size stack keeps that and lets one Opacity cover them.
+    return Positioned.fill(child: IgnorePointer(child: Opacity(opacity: o.clamp(0.0, 1.0), child: Stack(children: [raw]))));
+  }
+
+  Widget _motionOverlayRaw(PreviewMotion pm, double w, double h) {
     final m = pm.item;
     final Widget child;
     switch (m.kind) {
@@ -1330,6 +2631,13 @@ class _EditorPanelState extends State<EditorPanel> {
             child: CustomPaint(painter: FramePainter(color: Color(m.color), thick: m.size * math.min(w, h), rainbow: m.gradient)),
           ),
         );
+      case MotionKind.camera:
+        return const SizedBox.shrink(); // moves the picture itself (see _withCamera)
+      case MotionKind.texture:
+        return const SizedBox.shrink(); // grain / scan lines / dots are drawn by the export only
+      case MotionKind.light:
+        final la = lightAlpha(m.fx, m.size, _posMs - pm.startMs, pm.endMs - pm.startMs);
+        return Positioned.fill(child: IgnorePointer(child: ColoredBox(color: Color(lightColor(m.fx)).withValues(alpha: la))));
       case MotionKind.fade:
         final a = fadeAlpha(m.dir, pm.startMs, pm.endMs, _posMs);
         return Positioned.fill(child: IgnorePointer(child: ColoredBox(color: Color(m.color).withValues(alpha: a))));
@@ -1346,7 +2654,7 @@ class _EditorPanelState extends State<EditorPanel> {
         final sh = sw * m.aspect;
         return Positioned.fill(
           child: Stack(clipBehavior: Clip.none, children: [
-            IgnorePointer(child: CustomPaint(size: Size.infinite, painter: SpotPainter(cx: m.x * w, cy: m.y * h, hw: sw, hh: sh, oval: m.round))),
+            IgnorePointer(child: CustomPaint(size: Size.infinite, painter: SpotPainter(cx: m.x * w, cy: m.y * h, hw: sw, hh: sh, oval: m.round, shape: m.shape, dim: m.dim))),
             Positioned(
               left: m.x * w - 14,
               top: m.y * h - 14,

@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BACKEND = ROOT / "tools" / "dramaflow_backend"
 NB = ROOT / "tools" / "dramaflow_recap_colab_standalone.ipynb"
-FILES = ["main.py", "recap_core.py", "tts_text.py", "ingest_core.py", "studio_core.py", "studio_ops.py"]
+FILES = ["main.py", "recap_core.py", "tts_text.py", "ingest_core.py", "studio_core.py", "render_core.py", "nursery_core.py", "studio_ops.py"]
 
 INTRO = """# DramaFlow Backend (Colab) — Recap + Link ဆွဲ + Creator Studio
 GitHub branch မလိုဘူး၊ backend ကုဒ်အားလုံး ဒီ notebook ထဲမှာ ပါပြီးသား။ (Video Recap / Scene Recap "Auto" + Edge TTS + Self-test + **ဗီဒီယို link (YouTube/TikTok/Red Note/Bilibili) ဆွဲပေးတာ** + **Creator Studio** — download၊ ဖြတ်၊ စာတန်း ဘာသာပြန်၊ CC/Hardsub၊ ZIP၊ YouTube တင်)
@@ -23,7 +23,7 @@ GitHub branch မလိုဘူး၊ backend ကုဒ်အားလုံး
 """
 
 INSTALL = """# Cell 1: package တွေ + cloudflared + aria2 + မြန်မာဖောင့် တပ်ဆင် (တစ်ကြိမ်၊ ၂ မိနစ်လောက်)
-!pip -q install fastapi uvicorn edge-tts google-genai imageio-ffmpeg yt-dlp deep-translator google-api-python-client google-auth-oauthlib google-auth-httplib2
+!pip -q install fastapi uvicorn edge-tts google-genai imageio-ffmpeg yt-dlp deep-translator google-api-python-client google-auth-oauthlib google-auth-httplib2 faster-whisper
 !apt-get -qq install -y aria2 fonts-sil-padauk > /dev/null 2>&1 || echo "aria2/ဖောင့် မတပ်နိုင်ဘူး — download က 1 လိုင်းနဲ့ပဲ၊ Hardsub က မူရင်းဖောင့်နဲ့ ထွက်မယ်"
 !wget -q https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -O /usr/local/bin/cloudflared && chmod +x /usr/local/bin/cloudflared
 !mkdir -p /content/dramaflow_backend
@@ -60,6 +60,16 @@ if up:
 else:
     print("ဘာမှ မတင်ဘူး — ကျော်လိုက်တယ်")'''
 
+DRIVE = '''# Cell 5d (ရွေးချယ်ခွင့် — Studio ဖိုင်တွေ Colab ပိတ်ရင်လည်း မပျောက်ချင်မှသာ run ပါ — Server cell မတိုင်ခင်)
+# Google Drive ထဲက "DramaFlow_Studio" folder ကို Studio library အဖြစ် သုံးမယ်။ ဗီဒီယိုကို ဒီ folder ထဲ တစ်ခါထည့်ထားရင်
+# နောက်တစ်ခါ Colab စတိုင်း ပြန်မတင်ရတော့ဘူး၊ App > Render > "Colab မှာ ထုတ်မယ်" က ဒီဖိုင်ကို တိုက်ရိုက်သုံးမယ်။
+from google.colab import drive
+import os
+drive.mount("/content/drive")
+os.makedirs("/content/drive/MyDrive/DramaFlow_Studio", exist_ok=True)
+os.environ["DF_STUDIO_DIR"] = "/content/drive/MyDrive/DramaFlow_Studio"
+print("Studio library =", os.environ["DF_STUDIO_DIR"])'''
+
 SERVER_FALLBACK = None
 
 
@@ -74,7 +84,7 @@ def build():
     cells = [("markdown", INTRO.rstrip("\n")), ("code", INSTALL)]
     for f in FILES:
         cells.append(("code", f"%%writefile /content/dramaflow_backend/{f}\n" + (BACKEND / f).read_text(encoding="utf-8").rstrip("\n")))
-    cells += [("code", COOKIES), ("code", SECRET), ("code", "".join(server["source"]))]
+    cells += [("code", COOKIES), ("code", SECRET), ("code", DRIVE), ("code", "".join(server["source"]))]
     out = []
     for kind, text in cells:
         c = {"cell_type": kind, "metadata": {}, "source": src(text)}

@@ -152,6 +152,8 @@ class _PublishScreenState extends State<PublishScreen> {
         name: '${safeName(widget.project.name)}_thumb_${DateTime.now().millisecondsSinceEpoch ~/ 1000}',
       );
       _thumbPath = r.path;
+      // The editor's Cover box shows this picture.
+      await _repo.setDoc(_pid, DocKind.cover, r.path);
       _thumbNote = r.gallery != null ? 'Gallery ထဲ (Pictures/DramaFlow) သိမ်းပြီးပါပြီ။' : 'ဒီ Android မှာ Gallery ထဲ မသိမ်းနိုင်ပါ။ ပုံကို ကြည့်ရုံပဲ ရပါတယ်။';
     } catch (e) {
       _error = 'Thumbnail မထုတ်နိုင်ပါ: $e';

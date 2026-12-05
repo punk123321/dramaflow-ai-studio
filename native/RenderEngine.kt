@@ -9,6 +9,8 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.text.Layout
 import android.text.StaticLayout
@@ -46,6 +48,7 @@ import androidx.media3.effect.FrameDropEffect
 import androidx.media3.effect.Crop
 import androidx.media3.effect.GaussianBlur
 import androidx.media3.effect.HslAdjustment
+import androidx.media3.effect.RgbAdjustment
 import androidx.media3.effect.MatrixTransformation
 import androidx.media3.effect.ScaleAndRotateTransformation
 import androidx.media3.effect.OverlayEffect
@@ -383,13 +386,15 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
             val p = pieces.getJSONObject(i)
             if (p.optInt("f", 0) == 1) {
                 // Held still frame: take the picture from the original, show it for a while.
-                val file = extractFrame(videoUri, p.getLong("s"))
-                validatePicture(file, "Freeze Frame")
+                // A picture made by the app (the on-phone Dhamma video) is held instead of a frame of the video.
+                val stillPath = job.optString("stillImage", "")
+                val file = if (stillPath.isNotEmpty()) File(stillPath) else extractFrame(videoUri, p.getLong("s"))
+                validatePicture(file, if (stillPath.isNotEmpty()) "နောက်ခံပုံ" else "Freeze Frame")
                 val holdUs = (p.getLong("e") - p.getLong("s")) * 1000L
                 // Say it is a JPEG picture, so it is not guessed from the file name.
                 val stillItem = MediaItem.Builder()
                     .setUri(Uri.fromFile(file))
-                    .setMimeType(MimeTypes.IMAGE_JPEG)
+                    .setMimeType(if (file.name.endsWith(".png", ignoreCase = true)) MimeTypes.IMAGE_PNG else MimeTypes.IMAGE_JPEG)
                     .setImageDurationMs((p.getLong("e") - p.getLong("s")))
                     .build()
                 val still = EditedMediaItem.Builder(stillItem)
@@ -427,6 +432,11 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
             val audioFx = ArrayList<AudioProcessor>()
             if (origVol > 0f) {
                 if (pieceSpeed != 1f) audioFx.add(androidx.media3.common.audio.SpeedChangingAudioProcessor(constantSpeed(pieceSpeed)))
+                // Sound effect of this piece (Audio FX tab): pitch shift and/or a filter chain on the original sound.
+                val af = p.optJSONArray("af")
+                if (af != null && af.length() == 2) {
+                    audioFx.addAll(AudioFx.processors(af.getString(0), af.getDouble(1)))
+                }
                 audioFx.add(volume(origVol))
             }
             val zoom = p.optInt("z", 0)
@@ -568,6 +578,23 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
         videoEffects.add(FrameDropEffect.createDefaultFrameDropEffect(fps.toFloat()))
         val overlays = ArrayList<TextureOverlay>()
 
+        // Coloured bars (Background tab): a full-size colour layer with the picture's own rectangle cut out, below every
+        // other overlay. Only for the bars fit; black bars need nothing.
+        val bgRect = job.optJSONArray("bgRect")
+        if (fit == "bars" && job.has("bg") && bgRect != null && bgRect.length() == 4) {
+            val bgBmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+            val bgCanvas = Canvas(bgBmp)
+            bgCanvas.drawColor(job.getLong("bg").toInt())
+            val hole = Paint()
+            hole.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
+            // One pixel wider than the picture so no coloured line shows at its edge.
+            bgCanvas.drawRect(
+                (bgRect.getDouble(0) - 1.0).toFloat(), (bgRect.getDouble(1) - 1.0).toFloat(),
+                (bgRect.getDouble(2) + 1.0).toFloat(), (bgRect.getDouble(3) + 1.0).toFloat(), hole
+            )
+            overlays.add(WindowedBitmapOverlay(bgBmp, bgBmp, 0L, Long.MAX_VALUE, centerSettings(0.5f, 0.5f)))
+        }
+
         val subs = job.optJSONArray("subtitles")
         if (job.optBoolean("burn", true) && subs != null && subs.length() > 0) {
             val list = ArrayList<Sub>()
@@ -598,23 +625,46 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
         val motion = job.optJSONArray("overlays")
         // One transparent full-size picture shared by every whole-picture effect when it is not shown.
         val fullBlank by lazy { Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888) }
+        val cameras = ArrayList<CamItem>()
         if (motion != null) {
             for (i in 0 until motion.length()) {
                 val m = motion.getJSONObject(i)
                 val startMs = m.getLong("s")
                 val endMs = m.getLong("e")
+                // Moving effects (Effects tab): a camera effect moves the whole picture (one matrix effect, added below),
+                // a light effect is a full-frame colour layer whose strength follows the formula in lib/core/te_camera.dart.
+                val kindName = m.optString("k")
+                if (kindName == "camera") {
+                    cameras.add(CamItem(m.optString("fx"), m.getDouble("size").toFloat(), startMs, endMs))
+                    continue
+                }
+                if (kindName == "texture") {
+                    // Grain / old film / VHS / halftone / lens flare: a full-frame pattern drawn over the picture.
+                    val frames = textureFrames(m.optString("fx"), m.getDouble("size").toFloat(), outW, outH)
+                    overlays.add(PatternOverlay(frames, fullBlank, startMs, endMs, m.optDouble("a", 1.0).toFloat().coerceIn(0f, 1f)))
+                    continue
+                }
+                if (kindName == "light") {
+                    val fxName = m.optString("fx")
+                    val layer = solidBitmap(outW, outH, m.getLong("color").toInt())
+                    val strength = m.getDouble("size")
+                    overlays.add(LightOverlay(layer, fullBlank, startMs, endMs, { t, span -> lightAlpha(fxName, strength, t, span) }, m.optDouble("a", 1.0).toFloat().coerceIn(0f, 1f)))
+                    continue
+                }
                 val cx = m.getDouble("x").toFloat()
                 val cy = m.getDouble("y").toFloat()
                 val color = m.getLong("color").toInt()
                 val px = (m.getDouble("size") * base).toInt().coerceAtLeast(14)
-                val settings = centerSettings(cx, cy)
+                // "a" = opacity of the effect (1 = normal), see MotionItem.opacity in te_compile.dart.
+                val alpha = m.optDouble("a", 1.0).toFloat().coerceIn(0f, 1f)
+                val settings = centerSettings(cx, cy, alpha)
                 if (m.optString("k") == "image") {
                     // Picture-in-picture (a picture, not a second video): size is a share of the width.
                     val w = (m.getDouble("size") * outW).toInt()
                     val pic = loadLogo(m.optString("path", ""), w, 1f)
                     if (pic != null) {
                         val blank = Bitmap.createBitmap(pic.width, pic.height, Bitmap.Config.ARGB_8888)
-                        overlays.add(WindowedBitmapOverlay(pic, blank, startMs, endMs, settings))
+                        overlays.add(WindowedBitmapOverlay(pic, blank, startMs, endMs, settings, animFor(m, cx, cy, alpha, startMs, endMs)))
                     }
                 } else if (m.optString("k") == "box" || m.optString("k") == "circle") {
                     // Outline to point at something. size = share of the width, ar = height / width.
@@ -622,20 +672,20 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
                     val bh = (bw * m.optDouble("ar", 0.5)).toInt().coerceIn(20, outH)
                     val shape = shapeBitmap(bw, bh, color, m.optString("k") == "circle", m.optBoolean("fill", false))
                     val blank = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
-                    overlays.add(WindowedBitmapOverlay(shape, blank, startMs, endMs, settings))
+                    overlays.add(WindowedBitmapOverlay(shape, blank, startMs, endMs, settings, animFor(m, cx, cy, alpha, startMs, endMs)))
                 } else if (m.optString("k") == "frame") {
                     // Border around the whole picture; size = thickness as a share of the short side.
                     val thick = (m.getDouble("size") * base).toFloat().coerceAtLeast(2f)
                     val tplPrims = m.optJSONArray("prims")
                     val frame = if (tplPrims != null && tplPrims.length() > 0) templateFrameBitmap(outW, outH, tplPrims)
                     else frameBitmap(outW, outH, thick, color, m.optBoolean("grad", false))
-                    overlays.add(WindowedBitmapOverlay(frame, fullBlank, startMs, endMs, centerSettings(0.5f, 0.5f)))
+                    overlays.add(WindowedBitmapOverlay(frame, fullBlank, startMs, endMs, centerSettings(0.5f, 0.5f, alpha)))
                 } else if (m.optString("k") == "spot") {
                     // Everything dimmed except one window.
                     val hw = (m.getDouble("size") * outW).toFloat().coerceIn(40f, outW.toFloat())
                     val hh = (hw * m.optDouble("ar", 0.6).toFloat()).coerceIn(20f, outH.toFloat())
-                    val spot = spotBitmap(outW, outH, cx * outW, cy * outH, hw, hh, m.optBoolean("round", true))
-                    overlays.add(WindowedBitmapOverlay(spot, fullBlank, startMs, endMs, centerSettings(0.5f, 0.5f)))
+                    val spot = spotBitmap(outW, outH, cx * outW, cy * outH, hw, hh, m.optBoolean("round", true), m.optString("sh", ""), m.optDouble("dm", 150.0 / 255.0).toFloat())
+                    overlays.add(WindowedBitmapOverlay(spot, fullBlank, startMs, endMs, centerSettings(0.5f, 0.5f, alpha)))
                 } else if (m.optString("k") in listOf("fade", "vignette", "tint", "bars", "shade")) {
                     // Whole-picture looks. size = strength (see te_compile.dart).
                     val kind = m.optString("k")
@@ -650,23 +700,26 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
                     if (kind == "fade") {
                         overlays.add(FadeOverlay(whole, fullBlank, startMs, endMs, m.optString("dir", "dip")))
                     } else {
-                        overlays.add(WindowedBitmapOverlay(whole, fullBlank, startMs, endMs, centerSettings(0.5f, 0.5f)))
+                        overlays.add(WindowedBitmapOverlay(whole, fullBlank, startMs, endMs, centerSettings(0.5f, 0.5f, alpha)))
                     }
                 } else if (m.optString("k") == "arrow") {
                     val n = px.coerceIn(24, 1200)
                     val arrow = arrowBitmap(n, color, m.optDouble("angle", 0.0).toFloat())
                     val blank = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
-                    overlays.add(WindowedBitmapOverlay(arrow, blank, startMs, endMs, settings))
+                    overlays.add(WindowedBitmapOverlay(arrow, blank, startMs, endMs, settings, animFor(m, cx, cy, alpha, startMs, endMs)))
                 } else if (m.optBoolean("grad", false) && m.optString("t", "").isNotBlank()) {
                     // Label on a colourful rounded background, drawn as a picture.
                     val lbl = gradientLabelBitmap(m.optString("t", ""), color, px, (outW * 0.9f).toInt())
                     val blank = Bitmap.createBitmap(lbl.width, lbl.height, Bitmap.Config.ARGB_8888)
-                    overlays.add(WindowedBitmapOverlay(lbl, blank, startMs, endMs, settings))
+                    overlays.add(WindowedBitmapOverlay(lbl, blank, startMs, endMs, settings, animFor(m, cx, cy, alpha, startMs, endMs)))
                 } else {
-                    overlays.add(WindowedTextOverlay(wrapText(m.optString("t", ""), px, (outW * 0.9f).toInt()), color, px, m.optBoolean("bg", true), startMs, endMs, settings))
+                    overlays.add(WindowedTextOverlay(wrapText(m.optString("t", ""), px, (outW * 0.9f).toInt()), color, px, m.optBoolean("bg", true), startMs, endMs, settings, animFor(m, cx, cy, alpha, startMs, endMs)))
                 }
             }
         }
+
+        // Camera effects move the picture before the overlays are drawn, so text and subtitles stay still.
+        if (cameras.isNotEmpty()) videoEffects.add(cameraEffect(cameras))
 
         val logo = job.optJSONObject("logo")
         if (logo != null) {
@@ -717,7 +770,7 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
      * that cannot be read is named in the error instead of a vague loader error.
      */
     private fun checkInputs(job: JSONObject) {
-        probe("မူရင်းဗီဒီယို", job.getString("videoUri"), true)
+        if (job.optString("stillImage", "").isEmpty()) probe("မူရင်းဗီဒီယို", job.getString("videoUri"), true)
         val lanes = job.optJSONArray("voiceLanes") ?: JSONArray()
         for (l in 0 until lanes.length()) {
             val lane = lanes.getJSONArray(l)
@@ -813,13 +866,22 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
      * saturation adjustment takes -100 to 100.
      */
     private fun lookEffects(l: JSONArray): List<Effect> {
-        if (l.length() != 2 && l.length() != 3) return emptyList()
+        // [b, c], [b, c, s] or [b, c, s, r, g, bl] (colour cast: each channel scaled by 1 + value).
+        if (l.length() != 2 && l.length() != 3 && l.length() != 6) return emptyList()
         val out = ArrayList<Effect>()
         out.add(Brightness(l.getDouble(0).toFloat()))
         out.add(Contrast(l.getDouble(1).toFloat()))
-        if (l.length() == 3) {
+        if (l.length() >= 3) {
             val s = (l.getDouble(2).toFloat() * 100f).coerceIn(-100f, 100f)
             if (s != 0f) out.add(HslAdjustment.Builder().adjustSaturation(s).build())
+        }
+        if (l.length() == 6) {
+            val r = (1f + l.getDouble(3).toFloat()).coerceIn(0.5f, 1.5f)
+            val g = (1f + l.getDouble(4).toFloat()).coerceIn(0.5f, 1.5f)
+            val b = (1f + l.getDouble(5).toFloat()).coerceIn(0.5f, 1.5f)
+            if (r != 1f || g != 1f || b != 1f) {
+                out.add(RgbAdjustment.Builder().setRedScale(r).setGreenScale(g).setBlueScale(b).build())
+            }
         }
         return out
     }
@@ -842,6 +904,101 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
         }
     }
 
+    private class CamItem(val fx: String, val a: Float, val startMs: Long, val endMs: Long)
+
+    /** A number 0..1 that only depends on [n]; same as `hash01` in lib/core/te_camera.dart. */
+    private fun hash01(n: Long): Double = ((n * 2654435761L) and 0xFFFFFFFFL).toDouble() / 4294967296.0
+
+    private fun beatEnv(t: Double): Double = Math.exp(-6.0 * (t % 0.5))
+
+    /** Camera effect pose [dx, dy, scale] (share of the frame, right / down +). Same formulas as `cameraPose` in te_camera.dart. */
+    private fun camPose(fx: String, a: Float, tMs: Int, spanMs: Int): FloatArray {
+        if (spanMs <= 0 || tMs < 0) return floatArrayOf(0f, 0f, 1f)
+        val t = tMs / 1000.0
+        val tau = 2.0 * Math.PI
+        val av = a.toDouble()
+        var dx = 0.0
+        var dy = 0.0
+        var sc = 1.0
+        when (fx) {
+            "shake" -> {
+                dx = av * 0.03 * (Math.sin(tau * 7 * t) + 0.5 * Math.sin(tau * 13 * t + 1))
+                dy = av * 0.03 * (Math.sin(tau * 9 * t + 2) + 0.5 * Math.sin(tau * 17 * t))
+                sc = 1 + av * 0.08
+            }
+            "beat" -> {
+                val e = beatEnv(t)
+                dx = av * 0.05 * e * Math.sin(tau * 14 * t)
+                dy = av * 0.05 * e * Math.cos(tau * 11 * t)
+                sc = 1 + av * 0.10 * e + av * 0.03
+            }
+            "impact" -> {
+                val e = Math.exp(-8.0 * t)
+                dx = av * 0.07 * e * Math.sin(tau * 12 * t)
+                dy = av * 0.05 * e * Math.cos(tau * 9 * t)
+                sc = 1 + av * 0.15 * e
+            }
+            "pulse" -> sc = 1 + av * 0.18 * beatEnv(t)
+            "push" -> {
+                val x = (tMs.toDouble() / spanMs).coerceIn(0.0, 1.0)
+                sc = 1 + av * 0.3 * x * x * (3 - 2 * x)
+            }
+            "glitch" -> {
+                val k = Math.floor(t * 12).toLong()
+                if (hash01(k) > 0.62) {
+                    dx = av * 0.08 * (hash01(k + 7919) - 0.5) * 2
+                    dy = av * 0.02 * (hash01(k + 104729) - 0.5) * 2
+                    sc = 1 + av * 0.03
+                }
+            }
+        }
+        return floatArrayOf(dx.toFloat(), dy.toFloat(), sc.toFloat())
+    }
+
+    /** One matrix effect for every camera item. The matrix works in -1..1 screen units with y up, hence 2x and the minus. */
+    private fun cameraEffect(items: List<CamItem>): Effect {
+        return MatrixTransformation { us ->
+            val ms = us / 1000L
+            var dx = 0f
+            var dy = 0f
+            var sc = 1f
+            for (item in items) {
+                if (ms >= item.startMs && ms < item.endMs) {
+                    val p = camPose(item.fx, item.a, (ms - item.startMs).toInt(), (item.endMs - item.startMs).toInt())
+                    dx += p[0]
+                    dy += p[1]
+                    sc *= p[2]
+                }
+            }
+            Matrix().apply {
+                postScale(sc, sc)
+                postTranslate(2f * dx, -2f * dy)
+            }
+        }
+    }
+
+    /** How strong a flash of light is (0..1). Same formulas as `lightAlpha` in lib/core/te_camera.dart. */
+    private fun lightAlpha(fx: String, a: Double, tMs: Int, spanMs: Int): Float {
+        if (spanMs <= 0 || tMs < 0) return 0f
+        val t = tMs / 1000.0
+        val v = when (fx) {
+            "flash" -> a * 0.9 * Math.exp(-6.0 * t)
+            "flicker" -> {
+                val k = Math.floor(t * 16).toLong()
+                if (hash01(k) > 0.5) a * 0.6 * hash01(k + 31) else 0.0
+            }
+            "strobe" -> if ((t * 8) % 1.0 < 0.5) a * 0.7 else 0.0
+            "beatlight" -> a * 0.5 * beatEnv(t)
+            "bloom" -> a * 0.25 * (0.5 - 0.5 * Math.cos(Math.PI * t))
+            "leak" -> a * 0.35 * (0.5 + 0.5 * Math.sin(2 * Math.PI * 0.3 * t))
+            "glow" -> a * 0.22
+            "halation" -> a * 0.2
+            "corona" -> a * 0.25 * (0.85 + 0.15 * Math.sin(2 * Math.PI * 0.5 * t))
+            else -> 0.0
+        }
+        return v.coerceIn(0.0, 1.0).toFloat()
+    }
+
     /** Slow zoom over one video piece: 100% to 115% (in) or 115% to 100% (out). */
     private fun zoomEffect(zoomIn: Boolean, pieceUs: Long): Effect {
         return MatrixTransformation { us ->
@@ -862,11 +1019,73 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
     }
 
     /** Centre of the overlay at (x, y), 0..1 from the top-left of the picture. */
-    private fun centerSettings(x: Float, y: Float): StaticOverlaySettings {
+    private fun centerSettings(x: Float, y: Float, alpha: Float = 1f): StaticOverlaySettings {
         return StaticOverlaySettings.Builder()
             .setOverlayFrameAnchor(0f, 0f)
             .setBackgroundFrameAnchor(2f * x.coerceIn(0f, 1f) - 1f, 1f - 2f * y.coerceIn(0f, 1f))
+            .setAlphaScale(alpha.coerceIn(0f, 1f))
             .build()
+    }
+
+    /**
+     * In / Out / Loop animation of a text, arrow, picture or shape (Animation tab). The formulas are the same as
+     * `animPose` in lib/core/te_motion_anim.dart, which the editor preview uses. Returns null when there is none.
+     * Rotation in the app is clockwise, Media3's is counter-clockwise, hence the minus sign.
+     */
+    private fun animFor(m: JSONObject, cx: Float, cy: Float, alpha: Float, startMs: Long, endMs: Long): ((Long) -> StaticOverlaySettings)? {
+        val preset = m.optString("an", "")
+        if (preset.isEmpty()) return null
+        val phase = m.optString("ap", "in")
+        val span = (endMs - startMs).toInt()
+        if (span <= 0) return null
+        return { ms ->
+            val t = (ms - startMs).toInt().coerceIn(0, span)
+            val d = Math.min(500, span / 2).coerceAtLeast(1)
+            var dx = 0f
+            var dy = 0f
+            var rot = 0f
+            var sx = 1f
+            var sy = 1f
+            var al = 1f
+            if (phase == "loop") {
+                val w = 2.0 * Math.PI * t / 1000.0
+                when (preset) {
+                    "drop" -> dy = (0.03 * Math.sin(w)).toFloat()
+                    "rise" -> dy = (-0.03 * Math.abs(Math.sin(w))).toFloat()
+                    "spin" -> rot = (360.0 * ((t % 2000) / 2000.0)).toFloat()
+                    "flip" -> sx = Math.max(0.02, Math.abs(Math.cos(Math.PI * t / 1000.0))).toFloat()
+                    "swing" -> rot = (15.0 * Math.sin(w)).toFloat()
+                    "squash" -> {
+                        val q = (0.15 * Math.sin(w)).toFloat()
+                        sx = 1f + q
+                        sy = 1f - q
+                    }
+                }
+            } else {
+                val p = if (phase == "out") ((t - (span - d)).toDouble() / d).coerceIn(0.0, 1.0) else 1.0 - (t.toDouble() / d).coerceIn(0.0, 1.0)
+                val a = (p * p).toFloat()
+                if (a > 0f) {
+                    when (preset) {
+                        "drop" -> { dy = -0.3f * a; al = 1f - a }
+                        "rise" -> { dy = 0.3f * a; al = 1f - a }
+                        "spin" -> { rot = 360f * a; sx = 1f - 0.7f * a; sy = sx; al = 1f - a }
+                        "flip" -> { sx = Math.max(0.02, Math.cos(a * Math.PI / 2)).toFloat(); al = 1f - a * 0.5f }
+                        "swing" -> { rot = 25f * a; al = 1f - a * 0.5f }
+                        "squash" -> { sx = 1f + 0.5f * a; sy = 1f - 0.5f * a; al = 1f - a }
+                    }
+                }
+            }
+            StaticOverlaySettings.Builder()
+                .setOverlayFrameAnchor(0f, 0f)
+                .setBackgroundFrameAnchor(
+                    2f * (cx + dx).coerceIn(-0.5f, 1.5f) - 1f,
+                    1f - 2f * (cy + dy).coerceIn(-0.5f, 1.5f)
+                )
+                .setScale(sx, sy)
+                .setRotationDegrees(-rot)
+                .setAlphaScale((alpha * al).coerceIn(0f, 1f))
+                .build()
+        }
     }
 
     /** A right-pointing arrow turned by [angle] degrees (90 = down). */
@@ -1004,14 +1223,180 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
     }
 
     /** The whole picture dimmed except one window (centre cx, cy). */
-    private fun spotBitmap(w: Int, h: Int, cx: Float, cy: Float, hw: Float, hh: Float, oval: Boolean): Bitmap {
+    /**
+     * Everything dimmed ([dim] 1 = fully black, a mask) except one window. [shape] is "" (oval or rounded box),
+     * "band" (full width), "line" (everything below the centre), "heart" or "star". The heart and star outlines are the
+     * same ones as `maskOutline` in lib/core/te_mask.dart (the preview uses it), points in -1..1 scaled by half the window.
+     */
+    private fun spotBitmap(w: Int, h: Int, cx: Float, cy: Float, hw: Float, hh: Float, oval: Boolean, shape: String = "", dim: Float = 150f / 255f): Bitmap {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        c.drawColor(Color.argb(150, 0, 0, 0))
+        c.drawColor(Color.argb((dim.coerceIn(0f, 1f) * 255f).toInt(), 0, 0, 0))
         val clear = Paint(Paint.ANTI_ALIAS_FLAG)
         clear.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
-        val r = android.graphics.RectF(cx - hw / 2f, cy - hh / 2f, cx + hw / 2f, cy + hh / 2f)
-        if (oval) c.drawOval(r, clear) else c.drawRoundRect(r, hw * 0.08f, hw * 0.08f, clear)
+        when (shape) {
+            "band" -> c.drawRect(0f, cy - hh / 2f, w.toFloat(), cy + hh / 2f, clear)
+            "line" -> c.drawRect(0f, cy, w.toFloat(), h.toFloat(), clear)
+            "star", "heart" -> {
+                val path = android.graphics.Path()
+                if (shape == "star") {
+                    for (i in 0 until 10) {
+                        val r = if (i % 2 == 0) 1.0 else 0.4
+                        val a = -Math.PI / 2 + i * Math.PI / 5
+                        val px = cx + (r * Math.cos(a)).toFloat() * hw / 2f
+                        val py = cy + (r * Math.sin(a)).toFloat() * hh / 2f
+                        if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                    }
+                } else {
+                    val n = 72
+                    for (i in 0 until n) {
+                        val t = 2.0 * Math.PI * i / n
+                        val x = 16.0 * Math.pow(Math.sin(t), 3.0)
+                        val y = 13.0 * Math.cos(t) - 5.0 * Math.cos(2 * t) - 2.0 * Math.cos(3 * t) - Math.cos(4 * t)
+                        val px = cx + (x / 17.0).toFloat() * hw / 2f
+                        val py = cy + (-y / 17.0).toFloat() * hh / 2f
+                        if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                    }
+                }
+                path.close()
+                c.drawPath(path, clear)
+            }
+            else -> {
+                val r = android.graphics.RectF(cx - hw / 2f, cy - hh / 2f, cx + hw / 2f, cy + hh / 2f)
+                if (oval) c.drawOval(r, clear) else c.drawRoundRect(r, hw * 0.08f, hw * 0.08f, clear)
+            }
+        }
+        return bmp
+    }
+
+    /** A number 0..0x7fffffff that only depends on [n] (same on every run). */
+    private fun hashInt(n: Int): Int {
+        var h = n * -1640531535
+        h = h xor (h ushr 15)
+        h *= 739982445
+        h = h xor (h ushr 12)
+        h *= -1640531535
+        h = h xor (h ushr 16)
+        return h and 0x7fffffff
+    }
+
+    /** The pictures a texture effect cycles through (grain, old film and VHS change every frame; the others stay still). */
+    private fun textureFrames(fx: String, strength: Float, w: Int, h: Int): List<Bitmap> {
+        val n = when (fx) {
+            "grain", "oldfilm", "vhs" -> 4
+            else -> 1
+        }
+        val s = strength.coerceIn(0.03f, 0.95f)
+        return List(n) { v -> textureBitmap(fx, s, w, h, v) }
+    }
+
+    private fun textureBitmap(fx: String, s: Float, w: Int, h: Int, variant: Int): Bitmap {
+        val px = IntArray(w * h)
+        val cell = maxOf(1, w / 540)
+        val cols = w / cell + 1
+        when (fx) {
+            "grain", "oldfilm" -> {
+                val old = fx == "oldfilm"
+                val grainA = ((if (old) s * 0.28f else s * 0.45f) * 255f).toInt().coerceIn(0, 255)
+                val cx = w / 2f
+                val cy = h / 2f
+                val rmax = Math.hypot(cx.toDouble(), cy.toDouble()).toFloat()
+                for (y in 0 until h) {
+                    for (x in 0 until w) {
+                        val g = hashInt((y / cell) * cols + (x / cell) + variant * 1000003) and 0xFF
+                        var a = grainA
+                        var c = (g shl 16) or (g shl 8) or g
+                        if (old) {
+                            val d = Math.hypot((x - cx).toDouble(), (y - cy).toDouble()).toFloat() / rmax
+                            val v = ((d - 0.5f) / 0.5f).coerceIn(0f, 1f)
+                            val va = (v * v * s * 0.85f * 255f).toInt()
+                            if (va > a) {
+                                a = va
+                                c = 0
+                            }
+                        }
+                        px[y * w + x] = (a shl 24) or c
+                    }
+                }
+            }
+            "vhs" -> {
+                val line = maxOf(2, h / 270)
+                val bandTop = (hashInt(variant * 7919 + 13) % 1000) / 1000f * h * 0.8f
+                val bandH = h * 0.05f
+                for (y in 0 until h) {
+                    val dark = ((y / line) % 2 == 0)
+                    val inBand = y >= bandTop && y < bandTop + bandH
+                    for (x in 0 until w) {
+                        if (inBand) {
+                            val g = hashInt(y * 4099 + x / cell + variant * 31) and 0xFF
+                            val a = ((0.25f + s * 0.45f) * 255f * (g / 255f)).toInt().coerceIn(0, 255)
+                            px[y * w + x] = (a shl 24) or 0xFFFFFF
+                        } else if (dark) {
+                            px[y * w + x] = ((s * 0.4f * 255f).toInt().coerceIn(0, 255) shl 24)
+                        }
+                    }
+                }
+            }
+        }
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        if (fx == "grain" || fx == "oldfilm" || fx == "vhs") bmp.setPixels(px, 0, w, 0, 0, w, h)
+        val canvas = Canvas(bmp)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        when (fx) {
+            "oldfilm" -> {
+                // Two vertical scratches and a few dark specks, in different places in every picture.
+                p.color = Color.argb((s * 0.6f * 255f).toInt().coerceIn(0, 255), 255, 255, 255)
+                p.strokeWidth = maxOf(1f, w / 540f)
+                for (k in 0 until 2) {
+                    val sx = (hashInt(variant * 977 + k * 131) % w).toFloat()
+                    val y0 = (hashInt(variant * 991 + k * 17) % (h / 2)).toFloat()
+                    canvas.drawLine(sx, y0, sx + 2f, y0 + h * (0.3f + 0.4f * (k + 1) / 2f), p)
+                }
+                p.color = Color.argb((s * 0.7f * 255f).toInt().coerceIn(0, 255), 0, 0, 0)
+                for (k in 0 until 8) {
+                    val sx = (hashInt(variant * 1009 + k * 37) % w).toFloat()
+                    val sy = (hashInt(variant * 1013 + k * 41) % h).toFloat()
+                    canvas.drawCircle(sx, sy, maxOf(1.5f, w / 300f) * (1f + (k % 3)), p)
+                }
+            }
+            "halftone" -> {
+                val pitch = maxOf(8f, w / 60f)
+                p.color = Color.argb((s * 0.6f * 255f).toInt().coerceIn(0, 255), 0, 0, 0)
+                val r = pitch * (0.18f + 0.22f * s)
+                var row = 0
+                var y = pitch / 2f
+                while (y < h) {
+                    var x = if (row % 2 == 0) pitch / 2f else pitch
+                    while (x < w) {
+                        canvas.drawCircle(x, y, r, p)
+                        x += pitch
+                    }
+                    y += pitch * 0.9f
+                    row++
+                }
+            }
+            "flare" -> {
+                // A bright source in the upper right and a few soft coloured discs along a line through the middle.
+                val sx = w * 0.78f
+                val sy = h * 0.22f
+                val ex = w - sx
+                val ey = h - sy
+                fun disc(x: Float, y: Float, rad: Float, color: Int, alpha: Float) {
+                    val a = (alpha * s * 255f).toInt().coerceIn(0, 255)
+                    val c0 = (color and 0xFFFFFF) or (a shl 24)
+                    val c1 = color and 0xFFFFFF
+                    p.shader = RadialGradient(x, y, rad, intArrayOf(c0, c1), floatArrayOf(0f, 1f), Shader.TileMode.CLAMP)
+                    canvas.drawCircle(x, y, rad, p)
+                    p.shader = null
+                }
+                disc(sx, sy, w * 0.35f, 0xFFFFF0C8.toInt(), 0.85f)
+                disc(sx, sy, w * 0.08f, 0xFFFFFFFF.toInt(), 1f)
+                val ghosts = listOf(Triple(0.35f, 0.07f, 0xFFFF9A3C.toInt()), Triple(0.55f, 0.11f, 0xFF4FC3F7.toInt()), Triple(0.75f, 0.05f, 0xFFE040FB.toInt()), Triple(0.95f, 0.14f, 0xFFFFD54F.toInt()))
+                for ((f, r, c) in ghosts) {
+                    disc(sx + (ex - sx) * f, sy + (ey - sy) * f, w * r, c, 0.55f)
+                }
+            }
+        }
         return bmp
     }
 
@@ -1268,7 +1653,8 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
         private val background: Boolean,
         private val startMs: Long,
         private val endMs: Long,
-        private val settings: StaticOverlaySettings
+        private val settings: StaticOverlaySettings,
+        private val animate: ((Long) -> StaticOverlaySettings)? = null
     ) : TextOverlay() {
         override fun getText(presentationTimeUs: Long): SpannableString {
             val ms = presentationTimeUs / 1000L
@@ -1284,7 +1670,7 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
             return s
         }
 
-        override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings = settings
+        override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings = animate?.invoke(presentationTimeUs / 1000L) ?: settings
     }
 
     /** A full-picture colour whose strength follows the fade: in (1 to 0), out (0 to 1) or dip (0 to 1 to 0). */
@@ -1312,19 +1698,59 @@ class RenderEngine(private val activity: Activity, private val channel: MethodCh
         }
     }
 
+    /** A texture over the whole picture: shows one of [frames] (a new one about every 80 ms) while it lasts. */
+    private class PatternOverlay(
+        private val frames: List<Bitmap>,
+        private val blank: Bitmap,
+        private val startMs: Long,
+        private val endMs: Long,
+        private val opacity: Float
+    ) : BitmapOverlay() {
+        override fun getBitmap(presentationTimeUs: Long): Bitmap {
+            val ms = presentationTimeUs / 1000L
+            if (ms < startMs || ms >= endMs) return blank
+            return frames[(((ms - startMs) / 80L) % frames.size).toInt()]
+        }
+
+        override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings =
+            StaticOverlaySettings.Builder().setAlphaScale(opacity).build()
+    }
+
+    /** A flash of colour over the whole picture; [opacity] is the effect's own opacity (the Opacity tab). */
+    private class LightOverlay(
+        private val layer: Bitmap,
+        private val blank: Bitmap,
+        private val startMs: Long,
+        private val endMs: Long,
+        private val alphaOf: (Int, Int) -> Float,
+        private val opacity: Float
+    ) : BitmapOverlay() {
+        override fun getBitmap(presentationTimeUs: Long): Bitmap {
+            val ms = presentationTimeUs / 1000L
+            return if (ms >= startMs && ms < endMs) layer else blank
+        }
+
+        override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings {
+            val ms = presentationTimeUs / 1000L
+            val a = if (ms >= startMs && ms < endMs) alphaOf((ms - startMs).toInt(), (endMs - startMs).toInt()) else 0f
+            return StaticOverlaySettings.Builder().setAlphaScale((a * opacity).coerceIn(0f, 1f)).build()
+        }
+    }
+
     private class WindowedBitmapOverlay(
         private val shown: Bitmap,
         private val blank: Bitmap,
         private val startMs: Long,
         private val endMs: Long,
-        private val settings: StaticOverlaySettings
+        private val settings: StaticOverlaySettings,
+        private val animate: ((Long) -> StaticOverlaySettings)? = null
     ) : BitmapOverlay() {
         override fun getBitmap(presentationTimeUs: Long): Bitmap {
             val ms = presentationTimeUs / 1000L
             return if (ms >= startMs && ms < endMs) shown else blank
         }
 
-        override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings = settings
+        override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings = animate?.invoke(presentationTimeUs / 1000L) ?: settings
     }
 
     private class CornerTextOverlay(

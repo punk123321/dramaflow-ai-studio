@@ -158,6 +158,40 @@ class MainActivity : FlutterActivity() {
                             }
                         }
                     }
+                    "keepScreenOn" -> {
+                        // Dhamma Studio Hub: the page runs long Whisper / FFmpeg jobs, so the screen must not sleep while it is open.
+                        val on = call.argument<Boolean>("on") ?: false
+                        runOnUiThread {
+                            if (on) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                            else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        }
+                        result.success(true)
+                    }
+                    "downloadUrl" -> downloadUrl(
+                        result,
+                        call.argument<String>("url") ?: "",
+                        call.argument<String>("name") ?: "download",
+                        call.argument<String>("mime") ?: ""
+                    )
+                    "saveBytesToDownloads" -> saveBytesToDownloads(
+                        result,
+                        call.argument<ByteArray>("bytes"),
+                        call.argument<String>("name") ?: "download",
+                        call.argument<String>("mime") ?: ""
+                    )
+                    "readUriChunk" -> {
+                        val u = call.argument<String>("uri") ?: ""
+                        val off = (call.argument<Number>("offset") ?: 0).toLong()
+                        val len = (call.argument<Number>("length") ?: 0).toInt()
+                        worker.execute {
+                            try {
+                                val data = readUriChunk(u, off, len)
+                                runOnUiThread { result.success(data) }
+                            } catch (e: Exception) {
+                                runOnUiThread { result.error("read_failed", e.message ?: e.toString(), null) }
+                            }
+                        }
+                    }
                     "deleteFile" -> {
                         val f = File(call.argument<String>("path") ?: "")
                         val ok = f.absolutePath.startsWith(File(filesDir, "audio").absolutePath) && f.delete()
@@ -172,6 +206,23 @@ class MainActivity : FlutterActivity() {
      * Copies the picked video into the cache so it can be uploaded (the app
      * cannot read a content:// link as a file). The original is only read.
      */
+    /** Reads up to [length] bytes of a picked file from [offset] (the app uploads big sermons piece by piece). The file is only read. */
+    private fun readUriChunk(uri: String, offset: Long, length: Int): ByteArray {
+        if (length <= 0 || length > 16 * 1024 * 1024) throw IllegalArgumentException("Bad piece size")
+        val pfd = contentResolver.openFileDescriptor(Uri.parse(uri), "r") ?: throw IllegalStateException("Cannot open the file")
+        return pfd.use { p ->
+            java.io.FileInputStream(p.fileDescriptor).use { input ->
+                val ch = input.channel
+                ch.position(offset)
+                val buf = java.nio.ByteBuffer.allocate(length)
+                while (buf.hasRemaining()) {
+                    if (ch.read(buf) < 0) break
+                }
+                buf.array().copyOf(buf.position())
+            }
+        }
+    }
+
     private fun copyVideo(result: MethodChannel.Result, uri: String) {
         worker.execute {
             try {
@@ -498,6 +549,64 @@ class MainActivity : FlutterActivity() {
         val out = File(dir, "logo_" + System.currentTimeMillis() + ".png")
         FileOutputStream(out).use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         return out.absolutePath
+    }
+
+    /** Android's download manager saves [url] into the public Downloads folder (with a notification). The file name is already made safe by the app. */
+    private fun downloadUrl(result: MethodChannel.Result, url: String, name: String, mime: String) {
+        if (!(url.startsWith("https://") || url.startsWith("http://"))) {
+            result.error("bad_url", "Not a web address", null)
+            return
+        }
+        try {
+            val safe = name.replace(Regex("[/\\\\:*?\"<>|]"), "_").ifEmpty { "download" }
+            val req = android.app.DownloadManager.Request(Uri.parse(url))
+                .setTitle(safe)
+                .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setAllowedOverMetered(true)
+                .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, safe)
+            if (mime.isNotEmpty()) req.setMimeType(mime)
+            val dm = getSystemService(android.content.Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+            result.success(dm.enqueue(req))
+        } catch (e: Exception) {
+            result.error("download_failed", e.message ?: e.toString(), null)
+        }
+    }
+
+    /** Writes bytes (a picture made in the page, for example) into the public Downloads folder through MediaStore (Android 10+). */
+    private fun saveBytesToDownloads(result: MethodChannel.Result, bytes: ByteArray?, name: String, mime: String) {
+        if (bytes == null || bytes.isEmpty()) {
+            result.error("empty", "Nothing to save", null)
+            return
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            result.error("use_export", "Use 'save as file' on this Android version", null)
+            return
+        }
+        worker.execute {
+            try {
+                val resolver = contentResolver
+                val values = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
+                    put(android.provider.MediaStore.MediaColumns.MIME_TYPE, if (mime.isEmpty()) "application/octet-stream" else mime)
+                    put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
+                    put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                val uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IllegalStateException("Downloads refused the file")
+                try {
+                    resolver.openOutputStream(uri)?.use { it.write(bytes) }
+                        ?: throw IllegalStateException("Cannot write to Downloads")
+                    val done = android.content.ContentValues().apply { put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0) }
+                    resolver.update(uri, done, null, null)
+                } catch (e: Exception) {
+                    resolver.delete(uri, null, null)
+                    throw e
+                }
+                runOnUiThread { result.success(name) }
+            } catch (e: Exception) {
+                runOnUiThread { result.error("save_failed", e.message ?: e.toString(), null) }
+            }
+        }
     }
 
     private fun startExport(result: MethodChannel.Result, path: String, name: String, mime: String) {

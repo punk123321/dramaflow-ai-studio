@@ -102,6 +102,17 @@ void main() {
     expect(studioZipRequest(files: ['a'], name: 'p')['zip_name'], 'p');
   });
 
+  test('the Whisper request names the op, the file, the language and the model', () {
+    final r = studioTranscribeRequest(file: 'a.mp4', srcLang: 'zh', model: 'medium');
+    expect(r['op'], 'transcribe');
+    expect(r['file'], 'a.mp4');
+    expect(r['src_lang'], 'zh');
+    expect(r['whisper_model'], 'medium');
+    expect(r['whisper_vad'], isTrue);
+    expect(studioTranscribeRequest(file: 'a.mp4')['whisper_model'], 'small');
+    expect(whisperModels.map((m) => m.$1), containsAll(['small', 'medium', 'large-v3']));
+  });
+
   test('the YouTube request is private by default and always carries the rights answer', () {
     final y = studioYoutubeRequest(files: ['a.mp4'], confirmRights: true);
     expect(y['privacy'], 'private');
@@ -132,5 +143,32 @@ void main() {
     for (final bad in ['zoom', 'flip', 'color', 'colour', 'pitch', 'speed_up']) {
       expect(all.contains(bad), isFalse, reason: bad);
     }
+  });
+
+  test('karaoke and nursery requests', () {
+    final k = studioKaraokeRequest(file: 'song.mp3', lyrics: 'la la', mode: 'whisper', ratio: '9:16');
+    expect(k['op'], 'karaoke');
+    expect(k['karaoke_mode'], 'whisper');
+    expect(k['ratio'], '9:16');
+    expect(studioKaraokeRequest(file: 's.mp3', mode: 'anything')['karaoke_mode'], 'lyrics');
+    final n = studioNurseryRequest(file: 'song.mp3', files: ['a.png', 'b.mp4'], lyricsFile: 'k.ass', durations: [1, 2]);
+    expect(n['op'], 'nursery');
+    expect(n['files'], ['a.png', 'b.mp4']);
+    expect(n['srt_file'], 'k.ass');
+    expect(n['durations'], [1, 2]);
+    expect(n['video_res'], '720p');
+    expect(n['speed_mode'], 'balanced');
+    expect(n['ken_burns'], isTrue);
+    expect(n['loudnorm'], isTrue);
+    expect(n['fades'], isFalse);
+    final n2 = studioNurseryRequest(file: 's.mp3', files: ['a.png'], res: '1080p', speed: 'turbo', kenBurns: false, loudnorm: false, fades: true);
+    expect(n2['video_res'], '1080p');
+    expect(n2['speed_mode'], 'turbo');
+    expect(n2['ken_burns'], isFalse);
+    expect(n2['loudnorm'], isFalse);
+    expect(n2['fades'], isTrue);
+    expect(k['whisper_model'], 'small');
+    expect(studioKaraokeRequest(file: 's.mp3', whisperModel: 'tiny')['whisper_model'], 'tiny');
+    expect(const StudioFile(name: 's.mp3', size: 1, kind: 'audio', mtime: 0).isAudio, isTrue);
   });
 }

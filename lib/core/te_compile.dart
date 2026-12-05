@@ -1,4 +1,9 @@
+import 'audio_fx.dart';
+import 'concat_export_map.dart' show isAudioFxOp, isPreviewOnlyOp;
 import 'te_frames.dart';
+import 'te_camera.dart';
+import 'te_mask.dart';
+import 'te_motion_anim.dart';
 import 'timeline.dart';
 import 'transformative_plan.dart';
 
@@ -89,7 +94,9 @@ const minSplitMs = 1000;
 /// (to/from a colour, or a flash), vignette (dark edges), tint (a colour wash),
 /// bars (black bars top and bottom) and shade (a dark gradient from the top or
 /// bottom edge, for readable text). For these, `size` is the strength.
-enum MotionKind { label, arrow, image, box, circle, spot, frame, fade, vignette, tint, bars, shade, blurBox }
+enum MotionKind { label, arrow, image, box, circle, spot, frame, fade, vignette, tint, bars, shade, blurBox, camera, light, texture }
+
+bool _hasFx(MotionKind k) => k == MotionKind.camera || k == MotionKind.light || k == MotionKind.texture;
 
 bool _isShape(MotionKind k) => k == MotionKind.box || k == MotionKind.circle || k == MotionKind.spot || k == MotionKind.blurBox;
 
@@ -143,6 +150,12 @@ class MotionItem {
     this.strength = 25,
     this.edge = true,
     this.template = 0,
+    this.opacity = 1.0,
+    this.anim = '',
+    this.animPhase = 'in',
+    this.shape = '',
+    this.dim = spotDimDefault,
+    this.fx = '',
   });
 
   final MotionKind kind;
@@ -186,6 +199,23 @@ class MotionItem {
   /// Frame: a ready-made frame (see te_frames.dart), 0 = the plain line / rainbow border.
   final int template;
 
+  /// How solid the effect is drawn, 0 (invisible) to 1 (normal).
+  final double opacity;
+
+  /// In / Out / Loop animation ('drop', 'rise', 'spin', 'flip', 'swing', 'squash'; '' = none) and which part of the
+  /// effect's life it plays in ('in', 'out', 'loop'). Only text, arrows, pictures and shapes can be animated.
+  final String anim;
+  final String animPhase;
+
+  /// Spot: a window shape besides the oval / rounded box ('band', 'line', 'heart', 'star'; '' = none).
+  final String shape;
+
+  /// Spot: how dark the outside is, 0.1 to 1 (a mask is 1).
+  final double dim;
+
+  /// Camera / light: which moving effect (see te_camera.dart); [size] is its strength.
+  final String fx;
+
   MotionItem withTime(int s, int e) => MotionItem(
         kind: kind,
         startMs: s,
@@ -207,6 +237,12 @@ class MotionItem {
         strength: strength,
         edge: edge,
         template: template,
+        opacity: opacity,
+        anim: anim,
+        animPhase: animPhase,
+        shape: shape,
+        dim: dim,
+        fx: fx,
       );
 
   Map<String, Object?> toJson() => {
@@ -225,14 +261,23 @@ class MotionItem {
         if (kind == MotionKind.box || kind == MotionKind.circle) 'fill': fill,
         if (kind == MotionKind.fade) 'dir': dir,
         if (kind == MotionKind.shade) 'top': top,
+        if (_hasFx(kind)) 'fx': fx,
         if (kind == MotionKind.spot) 'round': round,
+        if (kind == MotionKind.spot && shape.isNotEmpty) 'sh': shape,
+        if (kind == MotionKind.spot && dim != spotDimDefault) 'dm': double.parse(dim.toStringAsFixed(2)),
         if (kind == MotionKind.blurBox) 'str': strength,
         if (kind == MotionKind.frame && template > 0) 'tpl': template,
         if (kind == MotionKind.label || kind == MotionKind.frame) 'grad': gradient,
+        if (opacity < 1) 'a': double.parse(opacity.toStringAsFixed(2)),
+        if (anim.isNotEmpty) 'an': anim,
+        if (anim.isNotEmpty) 'ap': animPhase,
       };
 }
 
 const maxLabelChars = 120;
+
+/// How dark the outside of a plain spot is (150 of 255, as the renderer draws it).
+const double spotDimDefault = 0.59;
 
 /// Null when the parameters are not usable. Time is filled in later.
 MotionItem? motionFromParams(Map<String, Object?> p) {
@@ -247,12 +292,16 @@ MotionItem? motionFromParams(Map<String, Object?> p) {
   final maxSize = switch (kind) {
     MotionKind.image => 0.6,
     MotionKind.box || MotionKind.circle || MotionKind.spot || MotionKind.blurBox => 0.95,
-    MotionKind.fade || MotionKind.vignette || MotionKind.tint || MotionKind.shade => 0.95,
+    MotionKind.fade || MotionKind.vignette || MotionKind.tint || MotionKind.shade || MotionKind.camera || MotionKind.light || MotionKind.texture => 0.95,
     MotionKind.bars => 0.45,
     MotionKind.frame => 0.1,
     _ => 0.4,
   };
   if (size < minSize || size > maxSize) return null;
+  final fxName = p['fx'];
+  if (kind == MotionKind.camera && !cameraFx.contains(fxName)) return null;
+  if (kind == MotionKind.light && !lightFx.contains(fxName)) return null;
+  if (kind == MotionKind.texture && !textureFx.contains(fxName)) return null;
   final ar = p['ar'];
   if (ar != null && (ar is! num || ar < 0.1 || ar > 4)) return null;
   var text = '';
@@ -291,6 +340,13 @@ MotionItem? motionFromParams(Map<String, Object?> p) {
     strength: st is num ? st.toDouble() : 25,
     edge: p['edge'] != false,
     template: p['tpl'] is int && frameTemplateById(p['tpl'] as int) != null ? p['tpl'] as int : 0,
+    opacity: p['opacity'] is num && (p['opacity'] as num).isFinite ? (p['opacity'] as num).toDouble().clamp(0.0, 1.0).toDouble() : 1.0,
+    // Only a text, arrow, picture or shape moves; the whole-picture looks (fade, tint, vignette ...) ignore it.
+    anim: const {MotionKind.label, MotionKind.arrow, MotionKind.image, MotionKind.box, MotionKind.circle}.contains(kind) ? animKey(p['anim']) : '',
+    animPhase: animPhaseKey(p['animTab']),
+    shape: kind == MotionKind.spot && spotShapes.contains(p['shape']) ? p['shape'] as String : '',
+    fx: _hasFx(kind) ? fxName as String : '',
+    dim: kind == MotionKind.spot && p['dim'] is num && (p['dim'] as num).isFinite ? (p['dim'] as num).toDouble().clamp(0.1, 1.0).toDouble() : spotDimDefault,
   );
 }
 
@@ -360,11 +416,15 @@ LookAdjust? lookFromParams(Map<String, Object?> p) {
   final b = p['brightness'];
   final c = p['contrast'];
   final s = p['saturation'] ?? 0;
-  if (b is! num || c is! num || s is! num) return null;
-  if (!b.isFinite || !c.isFinite || !s.isFinite) return null;
+  final r = p['red'] ?? 0;
+  final g = p['green'] ?? 0;
+  final bl = p['blue'] ?? 0;
+  if (b is! num || c is! num || s is! num || r is! num || g is! num || bl is! num) return null;
+  if (!b.isFinite || !c.isFinite || !s.isFinite || !r.isFinite || !g.isFinite || !bl.isFinite) return null;
   if (b < -LookAdjust.limit || b > LookAdjust.limit || c < -LookAdjust.limit || c > LookAdjust.limit) return null;
   if (s < -LookAdjust.satLimit || s > LookAdjust.satLimit) return null;
-  final l = LookAdjust(b.toDouble(), c.toDouble(), s.toDouble());
+  if (r.abs() > LookAdjust.castLimit || g.abs() > LookAdjust.castLimit || bl.abs() > LookAdjust.castLimit) return null;
+  final l = LookAdjust(b.toDouble(), c.toDouble(), s.toDouble(), r.toDouble(), g.toDouble(), bl.toDouble());
   return l.isNeutral ? null : l;
 }
 
@@ -428,8 +488,12 @@ CompileResult compileOps(List<VideoPiece> pieces, List<TransformOp> ops) {
   final sounds = <TransformOp>[];
   for (final op in approved) {
     final name = op.tool.title;
-    if (!op.valid) {
+    if (isPreviewOnlyOp(op)) {
+      notes.add('${op.params['concatId'] ?? name} — editor preview မှာပဲ ကြည့်လို့ရတယ်၊ export ထဲ မပါသေးလို့ ချန်ထားတယ်');
+    } else if (!op.valid) {
       notes.add('$name — အချိန် မမှန်လို့ ချန်ထားတယ်');
+    } else if (isAudioFxOp(op)) {
+      crops.add(op);
     } else if (op.tool == TransformTool.cropReframe ||
         op.tool == TransformTool.colorGrade ||
         op.tool == TransformTool.blur ||
@@ -484,16 +548,20 @@ CompileResult compileOps(List<VideoPiece> pieces, List<TransformOp> ops) {
 
   for (final op in crops) {
     final name = op.tool.title;
-    final isLook = op.tool == TransformTool.colorGrade;
-    final isBlur = op.tool == TransformTool.blur;
-    final isFlip = op.tool == TransformTool.mirrorFlip;
-    final isCrop = !isLook && !isBlur && !isFlip;
+    final isAudio = isAudioFxOp(op);
+    final isLook = !isAudio && op.tool == TransformTool.colorGrade;
+    final isBlur = !isAudio && op.tool == TransformTool.blur;
+    final isFlip = !isAudio && op.tool == TransformTool.mirrorFlip;
+    final isCrop = !isLook && !isBlur && !isFlip && !isAudio;
     final crop = isCrop ? cropFromParams(op.params) : null;
+    final audio = isAudio ? audioFxFromParams(op.params) : null;
     final look = isLook ? lookFromParams(op.params) : null;
     final blur = isBlur ? blurFromParams(op.params) : null;
     final flip = isFlip ? flipFromParams(op.params) : null;
-    if (isCrop ? crop == null : isLook ? look == null : isBlur ? blur == null : flip == null) {
-      notes.add(isLook
+    if (isAudio ? audio == null : isCrop ? crop == null : isLook ? look == null : isBlur ? blur == null : flip == null) {
+      notes.add(isAudio
+          ? '${op.params['concatId'] ?? name} — အသံ effect တန်ဖိုး မမှန်လို့ ချန်ထားတယ်'
+          : isLook
           ? '$name — အလင်း/contrast တန်ဖိုး မမှန်ပါ (သို့) ၀ ဖြစ်နေလို့ ချန်ထားတယ်'
           : isBlur
               ? '$name — Blur strength ($minBlur–$maxBlur) မမှန်လို့ ချန်ထားတယ်'
@@ -502,7 +570,9 @@ CompileResult compileOps(List<VideoPiece> pieces, List<TransformOp> ops) {
                   : '$name — zoom/နေရာ တန်ဖိုး မမှန်လို့ ချန်ထားတယ်');
       continue;
     }
-    VideoPiece mark(VideoPiece p) => isLook
+    VideoPiece mark(VideoPiece p) => isAudio
+        ? p.withAudioFx(audio)
+        : isLook
         ? p.withLook(look)
         : isBlur
             ? p.withBlur(blur)

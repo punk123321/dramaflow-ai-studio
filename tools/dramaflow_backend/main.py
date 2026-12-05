@@ -16,7 +16,7 @@ What it does for the app (Video Recap and Scene Recap):
   Creator Studio (your own files and videos you may use; the library lives on this machine):
   GET  /studio/files           the library          GET /studio/files/<name>   one file to the phone
   DELETE /studio/files/<name>  POST /studio/upload  a small .srt / picture from the phone
-  POST /studio/jobs            download | split | translate | subtitle | zip | youtube
+  POST /studio/jobs            download | split | translate | subtitle | zip | youtube | transcribe (Whisper) | render
   GET  /studio/jobs/<id>       progress (speed, ETA), result files / links
   POST /studio/jobs/<id>/cancel | pause | resume
   GET/POST /studio/youtube/... status, auth-link, auth-complete, unlink
@@ -265,6 +265,23 @@ def run_job(job_id: str, req: RecapRequest):
 @app.get("/health")
 def health():
     return {"status": "ok", "service": "DramaFlow Recap Backend", "features": ["recap", "tts", "ingest", "studio"]}
+
+
+# The all-in-one notebook runs the user's Dhamma Studio Hub next to this server and writes its public address into this
+# file; the app asks for it here, so the person pastes ONE address (this backend's) instead of two.
+DHAMMA_URL_FILE = Path(os.environ.get("DHAMMA_URL_FILE", "/tmp/dhamma_url.txt"))
+
+
+@app.get("/dhamma/url")
+def dhamma_url(x_app_token: Optional[str] = Header(default=None)):
+    _auth(x_app_token)
+    try:
+        url = DHAMMA_URL_FILE.read_text(encoding="utf-8").strip()
+    except OSError:
+        url = ""
+    if not re.fullmatch(r"https://[a-zA-Z0-9-]+\.trycloudflare\.com/?", url):
+        url = ""  # nothing, or not a tunnel address: say "not running" instead of passing odd text on
+    return {"url": url}
 
 
 @app.post("/recap/jobs")
@@ -547,7 +564,7 @@ def selftest(req: SelfTestRequest, x_app_token: Optional[str] = Header(default=N
 
 # ---- Creator Studio ---------------------------------------------------------
 STUDIO_DIR = Path(os.environ.get("DF_STUDIO_DIR") or (Path(tempfile.gettempdir()) / "dramaflow_studio"))
-STUDIO_OPS = ("download", "split", "translate", "subtitle", "zip", "youtube")
+STUDIO_OPS = ("download", "split", "translate", "subtitle", "zip", "youtube", "transcribe", "render", "karaoke", "nursery")
 STUDIO_FLAGS: dict = {}  # job id -> {"cancel": bool, "pause": bool}
 
 
@@ -581,6 +598,21 @@ class StudioRequest(BaseModel):
     sub_mode: str = "soft"
     font: str = "Padauk"
     font_size: int = 22
+    # transcribe (Whisper)
+    whisper_model: str = "small"
+    whisper_vad: bool = True
+    # render: the app's render job (see render_core.py)
+    job: dict = {}
+    # children's song video (karaoke + nursery ops)
+    lyrics: str = ""
+    karaoke_mode: str = "lyrics"
+    ratio: str = "16:9"
+    durations: List[float] = []
+    video_res: str = "720p"       # nursery: 720p | 1080p
+    speed_mode: str = "balanced"  # nursery: turbo | balanced | quality
+    ken_burns: bool = True
+    loudnorm: bool = True
+    fades: bool = False
     # zip / youtube
     files: List[str] = []
     zip_name: str = ""
@@ -637,7 +669,7 @@ def run_studio_job(job_id: str, req: StudioRequest):
         STUDIO_DIR.mkdir(parents=True, exist_ok=True)
         _set(job_id, status="running", stage="စတင်နေတယ်", progress=1)
         fn = {"download": so.op_download, "split": so.op_split, "translate": so.op_translate,
-              "subtitle": so.op_subtitle_video, "zip": so.op_zip, "youtube": so.op_youtube}[req.op]
+              "subtitle": so.op_subtitle_video, "zip": so.op_zip, "youtube": so.op_youtube, "transcribe": so.op_transcribe, "render": so.op_render, "karaoke": so.op_karaoke, "nursery": so.op_nursery}[req.op]
         result = fn(env, req)
         _set(job_id, status="done", stage="ပြီးပြီ", progress=100, result=result)
     except so.Canceled:

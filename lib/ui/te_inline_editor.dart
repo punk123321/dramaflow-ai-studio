@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/concat_export_map.dart' show isAudioFxOp;
 import '../core/te_frames.dart';
 import '../core/theme.dart';
 import '../core/transformative_plan.dart';
@@ -18,6 +19,7 @@ class TeInlineEditor extends StatefulWidget {
     required this.onDelete,
     required this.onClose,
     required this.onDetails,
+    this.compact = false,
   });
 
   final TransformOp op;
@@ -27,6 +29,9 @@ class TeInlineEditor extends StatefulWidget {
   final VoidCallback onDelete;
   final VoidCallback onClose;
   final VoidCallback onDetails;
+
+  /// The Concat-style drawer: only the controls, no title card, explanations or button row.
+  final bool compact;
 
   @override
   State<TeInlineEditor> createState() => _TeInlineEditorState();
@@ -157,7 +162,7 @@ class _TeInlineEditorState extends State<TeInlineEditor> {
     switch (_op.tool) {
       case TransformTool.cropReframe:
         return [
-          const Text('Preview ကို လက်နှစ်ချောင်းနဲ့ ညှပ်ချဲ့၊ တစ်ချောင်းနဲ့ ဆွဲရွှေ့ပါ (ဒီ effect ရဲ့ အချိန်ထဲမှာ)', style: TextStyle(fontSize: 12.5, color: DfColors.muted)),
+          if (!widget.compact) const Text('Preview ကို လက်နှစ်ချောင်းနဲ့ ညှပ်ချဲ့၊ တစ်ချောင်းနဲ့ ဆွဲရွှေ့ပါ (ဒီ effect ရဲ့ အချိန်ထဲမှာ)', style: TextStyle(fontSize: 12.5, color: DfColors.muted)),
           _slider('Zoom ×', 'zoom', 1.5, 1.0, 3.0),
           Align(
             alignment: Alignment.centerLeft,
@@ -193,7 +198,7 @@ class _TeInlineEditorState extends State<TeInlineEditor> {
               onSelected: (_) => widget.onChange(_op.copyWith(params: {..._op.params, 'speed': v}), true),
             );
         return [
-          const Text('Preview မှာ ဒီအပိုင်းရောက်ရင် အမြန်နှုန်း တကယ်ပြောင်းပြီး ပြမယ်။ ၁× မဟုတ်ရ၊ အသံ pitch မပြောင်းပါ', style: TextStyle(fontSize: 12.5, color: DfColors.muted)),
+          if (!widget.compact) const Text('Preview မှာ ဒီအပိုင်းရောက်ရင် အမြန်နှုန်း တကယ်ပြောင်းပြီး ပြမယ်။ ၁× မဟုတ်ရ၊ အသံ pitch မပြောင်းပါ', style: TextStyle(fontSize: 12.5, color: DfColors.muted)),
           Wrap(spacing: 6, runSpacing: 2, children: [sp('0.25×', 0.25), sp('0.5×', 0.5), sp('0.75×', 0.75), sp('1.5×', 1.5), sp('2×', 2.0), sp('3×', 3.0), sp('4×', 4.0)]),
           _slider('Speed ×', 'speed', 2.0, 0.25, 4.0),
         ];
@@ -204,7 +209,7 @@ class _TeInlineEditorState extends State<TeInlineEditor> {
               onSelected: (_) => widget.onChange(_op.copyWith(params: {..._op.params, 'strength': v}), true),
             );
         return [
-          const Text('ဒီအချိန်ပိုင်းတစ်ခုလုံး မှုန်ဝါးမယ်။ Preview က ခန့်မှန်းပြတာ၊ တကယ့်ပမာဏက Render မှာ ကြည့်ပါ', style: TextStyle(fontSize: 12.5, color: DfColors.muted)),
+          if (!widget.compact) const Text('ဒီအချိန်ပိုင်းတစ်ခုလုံး မှုန်ဝါးမယ်။ Preview က ခန့်မှန်းပြတာ၊ တကယ့်ပမာဏက Render မှာ ကြည့်ပါ', style: TextStyle(fontSize: 12.5, color: DfColors.muted)),
           Wrap(spacing: 6, runSpacing: 2, children: [bl('နည်း', 4), bl('အလယ်', 10), bl('များ', 25), bl('အရမ်း', 45)]),
           _slider('Blur', 'strength', 10.0, 0.5, 50.0),
         ];
@@ -218,13 +223,16 @@ class _TeInlineEditorState extends State<TeInlineEditor> {
               onChanged: (v) => widget.onChange(_op.copyWith(params: {..._op.params, key: v}), true),
             );
         return [
-          const Text('ဒီအချိန်ပိုင်းကို လှန်ပြမယ်။ စာသား/စာတန်းတွေ မလှန်ပါ (ဗီဒီယိုပုံပဲ လှန်တယ်)', style: TextStyle(fontSize: 12.5, color: DfColors.muted)),
+          if (!widget.compact) const Text('ဒီအချိန်ပိုင်းကို လှန်ပြမယ်။ စာသား/စာတန်းတွေ မလှန်ပါ (ဗီဒီယိုပုံပဲ လှန်တယ်)', style: TextStyle(fontSize: 12.5, color: DfColors.muted)),
           fl('ဘယ်-ညာ', Icons.flip, 'horizontal'),
           fl('အပေါ်-အောက်', Icons.swap_vert, 'vertical'),
         ];
       case TransformTool.freezeFrame:
         return [_slider('ရပ်မယ့်စက္ကန့်', 'hold', 3.0, 0.5, 15.0)];
       case TransformTool.motionGraphics:
+        if (isAudioFxOp(_op)) {
+          return [const Text('အသံ effect — ဒီအချိန်ပိုင်းက မူရင်းအသံကို ပြောင်းမယ် (export မှာပဲ ကြားရ)။ အားကို အပေါ်က slider နဲ့ ညှိပါ။', style: TextStyle(fontSize: 12.5, color: DfColors.muted))];
+        }
         final k = _op.params['kind'] is String ? _op.params['kind'] as String : 'label';
         final shape = k == 'box' || k == 'circle' || k == 'spot' || k == 'blurBox';
         Widget flag(String label, String key, {bool defaultOn = false}) => SwitchListTile(
@@ -271,7 +279,7 @@ class _TeInlineEditorState extends State<TeInlineEditor> {
               onChanged: (v) => widget.onChange(_op.copyWith(params: {..._op.params, 'text': v}), true),
             ),
           if (k == 'label') flag('အရောင်ခြယ် နောက်ခံ (ခရမ်း→ပန်း)', 'grad'),
-          Text(hint, style: const TextStyle(fontSize: 12.5, color: DfColors.muted)),
+          if (!widget.compact || k == 'blurBox') Text(widget.compact ? 'ကိုယ့်ဗီဒီယိုထဲက ထိလွယ်တဲ့ အပိုင်းအတွက်ပဲ သုံးပါ (တခြားသူရဲ့ watermark/logo ဖုံးဖို့ မဟုတ်ပါ)' : hint, style: const TextStyle(fontSize: 12.5, color: DfColors.muted)),
           if (k == 'frame') _frameStrip(),
           if (k == 'fade') ...[
             Wrap(spacing: 6, children: [
@@ -316,7 +324,7 @@ class _TeInlineEditorState extends State<TeInlineEditor> {
         ];
       case TransformTool.pictureInPicture:
         return [
-          const Text('Preview ပေါ်မှာ ဆွဲရွှေ့လို့ရတယ်', style: TextStyle(fontSize: 12.5, color: DfColors.muted)),
+          if (!widget.compact) const Text('Preview ပေါ်မှာ ဆွဲရွှေ့လို့ရတယ်', style: TextStyle(fontSize: 12.5, color: DfColors.muted)),
           _slider('အကျယ်', 'size', 0.25, 0.05, 0.6),
         ];
       default:
@@ -331,6 +339,30 @@ class _TeInlineEditorState extends State<TeInlineEditor> {
       OpStatus.approved => ('ခွင့်ပြုပြီး', DfColors.ok),
       OpStatus.rejected => ('ပယ်ထား', DfColors.muted),
     };
+    final timeButtons = Wrap(spacing: 8, runSpacing: 4, children: [
+      OutlinedButton(
+        style: OutlinedButton.styleFrom(minimumSize: const Size(0, 38)),
+        onPressed: _setStart,
+        child: Text(_point ? 'နေရာ ← ဒီနေရာ' : 'စချိန် ← ဒီနေရာ'),
+      ),
+      if (!_point)
+        OutlinedButton(
+          style: OutlinedButton.styleFrom(minimumSize: const Size(0, 38)),
+          onPressed: _setEnd,
+          child: const Text('ဆုံးချိန် ← ဒီနေရာ'),
+        ),
+    ]);
+    final hint = _hint == null ? null : Padding(padding: const EdgeInsets.only(top: 4), child: Text(_hint!, style: const TextStyle(color: DfColors.warn, fontSize: 12.5)));
+    if (widget.compact) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+        timeButtons,
+        if (hint != null) hint,
+        ..._controls(),
+        // Only an effect that still waits for approval needs a button here; delete lives in the bottom bar.
+        if (_op.status != OpStatus.approved)
+          Align(alignment: Alignment.centerRight, child: TextButton(onPressed: () => widget.onStatus(OpStatus.approved), child: const Text('ခွင့်ပြု'))),
+      ]);
+    }
     return DfCard(
       margin: const EdgeInsets.only(bottom: 12, top: 2),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -346,20 +378,8 @@ class _TeInlineEditorState extends State<TeInlineEditor> {
           Text(statusLabel, style: TextStyle(color: statusColor, fontSize: 12)),
           IconButton(visualDensity: VisualDensity.compact, tooltip: 'ပိတ်', icon: const Icon(Icons.close, size: 18), onPressed: widget.onClose),
         ]),
-        Wrap(spacing: 8, runSpacing: 4, children: [
-          OutlinedButton(
-            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 38)),
-            onPressed: _setStart,
-            child: Text(_point ? 'နေရာ ← ဒီနေရာ' : 'စချိန် ← ဒီနေရာ'),
-          ),
-          if (!_point)
-            OutlinedButton(
-              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 38)),
-              onPressed: _setEnd,
-              child: const Text('ဆုံးချိန် ← ဒီနေရာ'),
-            ),
-        ]),
-        if (_hint != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(_hint!, style: const TextStyle(color: DfColors.warn, fontSize: 12.5))),
+        timeButtons,
+        if (hint != null) hint,
         ..._controls(),
         Wrap(alignment: WrapAlignment.end, crossAxisAlignment: WrapCrossAlignment.center, children: [
           if (_op.status != OpStatus.approved) TextButton(onPressed: () => widget.onStatus(OpStatus.approved), child: const Text('ခွင့်ပြု')),

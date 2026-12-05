@@ -19,10 +19,16 @@ import zipfile
 from pathlib import Path
 from typing import Callable, List, Optional
 
+import queue
+import tempfile
+
+import nursery_core as nc
+import render_core as rc
 import studio_core as sc
 from ingest_core import check_url, classify, cookie_note, cookies_problem, cookies_source, parse_ffmpeg_duration
 
-MAX_UPLOAD_BYTES = 8 * 1024 * 1024  # small files from the phone (subtitles, thumbnails); videos never travel this way
+MAX_UPLOAD_BYTES = 8 * 1024 * 1024  # small files from the phone (subtitles, pictures)
+MAX_UPLOAD_MEDIA_BYTES = 24 * 1024 * 1024  # a finished song or a short AI clip (sent as base64, so keep it small); long videos never travel this way
 MIN_FREE_BYTES = 1024**3
 IMAGE_EXT = (".jpg", ".jpeg", ".png", ".webp")
 MIME = {".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm", ".mkv": "video/x-matroska", ".avi": "video/x-msvideo",
@@ -85,16 +91,17 @@ def file_path(lib: Path, name: str, want=None) -> Path:
 
 def save_upload(lib: Path, name: str, data_b64: str) -> str:
     """A small file from the phone (subtitles, a thumbnail) into the library. Returns the stored name."""
-    if not sc.safe_name(name or "") or kind(name) not in ("srt", "image"):
-        raise ValueError("စာတန်း (.srt) သို့မဟုတ် ပုံ (.jpg/.png) ဖိုင်ပဲ တင်လို့ရတယ်")
+    if not sc.safe_name(name or "") or kind(name) not in ("srt", "image", "audio", "video"):
+        raise ValueError("စာတန်း (.srt)၊ ပုံ (.jpg/.png)၊ သီချင်း (.mp3/.wav) သို့မဟုတ် clip အတိုလေး (.mp4) ဖိုင်ပဲ တင်လို့ရတယ်")
     try:
         raw = base64.b64decode(data_b64 or "", validate=False)
     except Exception:
         raise ValueError("ဖိုင်ဒေတာ မဖတ်နိုင်ဘူး")
     if not raw:
         raise ValueError("ဖိုင် အလွတ်ဖြစ်နေတယ်")
-    if len(raw) > MAX_UPLOAD_BYTES:
-        raise ValueError("ဖိုင်ကြီးလွန်းတယ် (8 MB ထက် မကျော်ရ)")
+    limit = MAX_UPLOAD_MEDIA_BYTES if kind(name) in ("audio", "video") else MAX_UPLOAD_BYTES
+    if len(raw) > limit:
+        raise ValueError(f"ဖိုင်ကြီးလွန်းတယ် ({limit // 1048576} MB ထက် မကျော်ရ)")
     lib.mkdir(parents=True, exist_ok=True)
     stem, ext = os.path.splitext(name)
     final = sc.unique_name(sc.make_stem(stem), ext.lower(), [f.name for f in lib.iterdir()])
@@ -433,6 +440,64 @@ def op_translate(env: Env, req) -> dict:
     return {"files": [out], "notes": notes, "errors": []}
 
 
+def _load_whisper(model_name: str):
+    """(model, device note). Uses the GPU when there is one, and falls back to the CPU if the GPU cannot be started."""
+    from faster_whisper import WhisperModel
+
+    cuda = False
+    try:
+        import ctranslate2
+
+        cuda = ctranslate2.get_cuda_device_count() > 0
+    except Exception:
+        cuda = False
+    if cuda:
+        try:
+            return WhisperModel(model_name, device="cuda", compute_type="float16"), "GPU"
+        except Exception:
+            pass
+    return WhisperModel(model_name, device="cpu", compute_type="int8"), "CPU"
+
+
+def op_transcribe(env: Env, req) -> dict:
+    """Speech to text with Whisper (faster-whisper), on the Colab machine: no paid service. The result is an .srt in the library
+    (the video / audio is only read), which can then be translated to Burmese or put into the video."""
+    src = file_path(env.lib, req.file, ("video", "audio"))
+    model_name = sc.whisper_model_name(getattr(req, "whisper_model", "small"))
+    lang = sc.whisper_lang(getattr(req, "src_lang", "auto"))
+    env.progress(f"Whisper model ({model_name}) ပြင်နေတယ် — ပထမဆုံးအကြိမ် ဒေါင်းရလို့ ကြာနိုင်တယ်", 2)
+    try:
+        model, device = _load_whisper(model_name)
+    except ImportError:
+        raise RuntimeError("faster-whisper မတပ်ရသေးဘူး (Colab Cell 1 ကို ပြန် run ပါ)")
+    env.check()
+    started = time.time()
+    segments, info = model.transcribe(str(src), language=lang, vad_filter=bool(getattr(req, "whisper_vad", True)), beam_size=5)
+    total = float(getattr(info, "duration", 0.0) or 0.0)
+    found = []
+    for seg in segments:  # a generator: the work happens here
+        env.check()
+        found.append(seg)
+        end = float(getattr(seg, "end", 0.0) or 0.0)
+        if total > 0:
+            env.progress(f"စာတန်းထုတ်နေတယ် {int(end) // 60}:{int(end) % 60:02d} / {int(total) // 60}:{int(total) % 60:02d}", 3 + int(95 * min(end, total) / total))
+    cues = sc.segments_to_cues(found)
+    if not cues:
+        raise RuntimeError("စကားသံ တစ်ခုမှ မတွေ့ဘူး (အသံမပါတာ / ဇာတ်ကြောင်းက တီးလုံးသက်သက်ဖြစ်တာ ဖြစ်နိုင်တယ်)")
+    spoken = getattr(info, "language", None) or lang or "auto"
+    stem = os.path.splitext(src.name)[0]
+    out = sc.unique_name(f"{stem}_{spoken}", ".srt", [f.name for f in env.lib.iterdir()])
+    (env.lib / out).write_text(sc.serialize_srt(cues), encoding="utf-8")
+    took = max(1, int(time.time() - started))
+    notes = [f"စာကြောင်း {len(cues)} ခု · ဘာသာ {spoken} · Whisper {model_name} ({device}) · {took} စက္ကန့်"]
+    prob = getattr(info, "language_probability", None)
+    if lang is None and isinstance(prob, (int, float)) and prob < 0.6:
+        notes.append(f"ဘာသာကို အလိုအလျောက် ခန့်မှန်းတာ ယုံကြည်မှု နည်းတယ် ({int(prob * 100)}%) — ဘာသာကို ကိုယ်တိုင် ရွေးပြီး ပြန်လုပ်ကြည့်ပါ")
+    notes.append("စကားသံကနေ ထုတ်တာမို့ အမှားပါနိုင်တယ်၊ Subtitle Studio မှာ ပြင်ပါ")
+    env.progress("ပြီးပြီ", 100)
+    return {"files": [out], "notes": notes, "errors": []}
+
+
 def op_subtitle_video(env: Env, req) -> dict:
     """Soft CC (a track you can switch off, what YouTube also reads) and / or hardsub (burned in)."""
     video = file_path(env.lib, req.file, ("video",))
@@ -463,6 +528,222 @@ def op_subtitle_video(env: Env, req) -> dict:
         files.append(name)
     env.progress("ပြီးပြီ", 100)
     return {"files": files, "notes": notes, "errors": []}
+
+
+# ---- render (the phone's render job, made on this machine) ------------------
+def has_audio_stream(env: Env, path: Path) -> bool:
+    try:
+        p = subprocess.run([env.ffmpeg, "-i", str(path)], capture_output=True, text=True, timeout=60)
+        return "Audio:" in p.stderr
+    except Exception:
+        return False
+
+
+def run_ffmpeg_progress(env: Env, cmd: List[str], total_ms: int, label: str, timeout: int = 12 * 3600):
+    """ffmpeg with `-progress pipe:1`: the position it reports becomes a percentage, and the user can cancel."""
+    full = [cmd[0], "-hide_banner", "-loglevel", "error"] + cmd[1:]
+    p = subprocess.Popen(full, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+    lines: "queue.Queue[str]" = queue.Queue()
+
+    def pump():
+        for ln in p.stdout:  # type: ignore[union-attr]
+            lines.put(ln.rstrip("\n"))
+        lines.put("")
+
+    threading.Thread(target=pump, daemon=True).start()
+    started = time.time()
+    tail: List[str] = []
+    done = False
+    try:
+        _watch_ffmpeg(env, p, lines, total_ms, label, timeout, tail, started)
+    finally:
+        try:
+            p.stdout.close()  # type: ignore[union-attr]
+        except Exception:
+            pass
+    if p.returncode != 0:
+        raise RuntimeError("ffmpeg မအောင်မြင်ဘူး: " + " ".join(tail)[-300:])
+
+
+def _watch_ffmpeg(env: Env, p, lines, total_ms: int, label: str, timeout: int, tail: List[str], started: float):
+    done = False
+    while not done:
+        try:
+            ln = lines.get(timeout=0.5)
+            if ln == "" and p.poll() is not None:
+                done = True
+            elif ln.startswith("out_time_us=") or ln.startswith("out_time_ms="):
+                try:
+                    us = int(ln.split("=", 1)[1])  # both spellings are in microseconds
+                    if total_ms > 0 and us > 0:
+                        env.progress(label, max(1, min(99, int(100 * (us / 1000.0) / total_ms))))
+                except ValueError:
+                    pass
+            elif ln and "=" not in ln.split(" ")[0]:
+                tail.append(ln)
+                tail = tail[-6:]
+        except queue.Empty:
+            pass
+        if env.canceled():
+            p.kill()
+            p.wait()
+            raise Canceled()
+        if time.time() - started > timeout:
+            p.kill()
+            p.wait()
+            raise RuntimeError("ffmpeg အချိန်ကြာလွန်းလို့ ရပ်လိုက်တယ်")
+        if p.poll() is not None and lines.empty():
+            done = True
+
+
+def op_render(env: Env, req) -> dict:
+    """Makes the video described by the app's render job (cut pieces, speed, Censor boxes, subtitles, size) from a video that
+    is already in the library. The original file is only read. Anything the job asks for that is not supported yet makes the
+    whole job refuse, so a video never comes out with something silently missing."""
+    job = getattr(req, "job", None)
+    if not isinstance(job, dict) or not job:
+        raise ValueError("render job မပါဘူး")
+    src = file_path(env.lib, req.file, ("video",))
+    why = rc.unsupported(job)
+    if why:
+        raise ValueError("Colab မှာ မထုတ်နိုင်သေးတာ: " + "၊ ".join(why))
+    free_ok(env.lib)
+    total = rc.output_ms(job)
+    stem = re.sub(r"[^\w\-. ]", "_", str(job.get("name") or os.path.splitext(src.name)[0])).strip(" .") or "render"
+    name = sc.unique_name(stem, ".mp4", [f.name for f in env.lib.iterdir()])
+    out = env.lib / name
+    gpu = has_nvenc(env.ffmpeg)
+    notes = ["GPU (nvenc) နဲ့ ထုတ်တယ်" if gpu else "CPU နဲ့ ထုတ်တယ် (GPU runtime ရွေးရင် ပိုမြန်တယ်)"]
+    with tempfile.TemporaryDirectory() as tmp:
+        srt_path = None
+        if job.get("burn") and job.get("subtitles"):
+            srt_path = os.path.join(tmp, "subs.srt")
+            Path(srt_path).write_text(rc.srt_text(job["subtitles"]), encoding="utf-8")
+        cmd = rc.build_cmd(env.ffmpeg, str(src), str(out), job, has_audio_stream(env, src), gpu, srt_path, getattr(req, "font", "Padauk") or "Padauk")
+        env.progress("ထုတ်နေတယ်", 1)
+        try:
+            run_ffmpeg_progress(env, cmd, total, "ထုတ်နေတယ်")
+        except BaseException:
+            out.unlink(missing_ok=True)
+            raise
+    if not out.exists() or out.stat().st_size < 1024:
+        out.unlink(missing_ok=True)
+        raise RuntimeError("ဗီဒီယို မထွက်ဘူး")
+    if job.get("censors"):
+        notes.append(f"Blur box {len(job['censors'])} ခု ပါတယ် — ထုတ်ပြီးရင် မှုန်သွားတာကို ကိုယ်တိုင် ပြန်စစ်ပါ (အရင်းအမြစ်ပုံ အတိုင်း မှုန်ဖို့ ရည်ရွယ်ပေမယ့် ဖုန်း render နဲ့ အတိအကျ မတူနိုင်ဘူး)")
+    env.progress("ပြီးပြီ", 100)
+    return {"files": [name], "notes": notes, "errors": []}
+
+
+# ---- children's song video (karaoke lyrics + pictures / clips + the finished song) ---------------------------------
+def _lib_sub(env: Env, name: str) -> Path:
+    """A subtitle file in the library: .srt or .ass (the karaoke file this backend writes)."""
+    if not sc.safe_name(name or "") or not name.lower().endswith((".srt", ".ass")):
+        raise ValueError("စာတန်းဖိုင် (.ass / .srt) မဟုတ်ဘူး")
+    p = env.lib / name
+    if not p.is_file():
+        raise ValueError(f"'{name}' ဖိုင် မတွေ့ဘူး (Library ထဲ မရှိတော့ဘူး)")
+    return p
+
+
+def op_karaoke(env: Env, req) -> dict:
+    """Lyrics timed to the song, as .ass (each word fills as it is sung) and .srt, written into the library.
+    mode "lyrics": the person's own lyrics shared over the song by length (works for any language, only roughly on the beat).
+    mode "whisper": Whisper listens to the song and gives line and word times, with the text it heard (good for English /
+    Chinese, poor for sung Burmese; check the text)."""
+    audio = file_path(env.lib, req.file, ("audio", "video"))
+    mode = "whisper" if getattr(req, "karaoke_mode", "lyrics") == "whisper" else "lyrics"
+    lines = nc.lyric_lines(getattr(req, "lyrics", ""))
+    if mode == "lyrics" and not lines:
+        raise ValueError("သီချင်းစာသား မပါဘူး (Lyrics ကို paste လုပ်ပါ)")
+    env.progress("သီချင်းအရှည် ကြည့်နေတယ်", 3)
+    total = duration_ms(env, audio) / 1000.0
+    if total <= 0:
+        raise RuntimeError("သီချင်းအရှည် မဖတ်နိုင်ဘူး")
+    w, h = nc.size_for(getattr(req, "ratio", "16:9"))
+    notes: List[str] = []
+    cues: List[dict] = []
+    if mode == "whisper":
+        env.progress("Whisper ပြင်နေတယ် — ပထမဆုံးအကြိမ် model ဒေါင်းရလို့ ကြာနိုင်တယ်", 8)
+        try:
+            model, device = _load_whisper(sc.whisper_model_name(getattr(req, "whisper_model", "small")))
+        except ImportError:
+            raise RuntimeError("faster-whisper မတပ်ရသေးဘူး (Colab Cell 1 ကို ပြန် run ပါ)")
+        env.check()
+        segs, _info = model.transcribe(str(audio), language=sc.whisper_lang(getattr(req, "src_lang", "auto")), word_timestamps=True, vad_filter=True, beam_size=5)
+        found = []
+        for seg in segs:
+            env.check()
+            found.append(seg)
+            env.progress("သီချင်းကို နားထောင်နေတယ်", 10 + int(80 * min(float(seg.end or 0), total) / total))
+        cues = nc.cues_from_segments(found)
+        if cues:
+            notes.append(f"Whisper ({device}) နဲ့ စာကြောင်း {len(cues)} ခု — ကြားရတဲ့အတိုင်း ရေးတာမို့ စာလုံးအမှားပါနိုင်တယ်၊ သီချင်းဆိုထားရင် ပိုမှားတယ်")
+        else:
+            notes.append("Whisper က စာတစ်ကြောင်းမှ မရဘူး — ပေးထားတဲ့ lyrics ကိုပဲ အရှည်အလိုက် ခွဲထားတယ်")
+    if not cues:
+        if not lines:
+            raise RuntimeError("စာကြောင်း မရဘူး၊ Lyrics ကိုလည်း မပေးထားဘူး")
+        env.progress("Lyrics ကို သီချင်းအရှည်အတိုင်း ခွဲနေတယ်", 60)
+        cues = nc.proportional_cues(lines, total)
+        notes.append("Lyrics ကို စာကြောင်းအရှည် အလိုက် ခွဲထားတာ — အကြမ်းချိန်ပဲ၊ သီချင်းနဲ့ အတိအကျ မကိုက်နိုင်ဘူး။ ကိုက်မှု လိုရင် ထုတ်ပြီး ကြည့်ပြီး .srt ကို Subtitle Studio မှာ ပြင်ပါ")
+    stem = os.path.splitext(audio.name)[0]
+    existing = [f.name for f in env.lib.iterdir()]
+    ass_name = sc.unique_name(f"{stem}_karaoke", ".ass", existing)
+    srt_name = sc.unique_name(f"{stem}_karaoke", ".srt", existing + [ass_name])
+    (env.lib / ass_name).write_text(nc.ass_text(cues, w, h, getattr(req, "font", "Padauk") or "Padauk"), encoding="utf-8")
+    (env.lib / srt_name).write_text(nc.srt_text(cues), encoding="utf-8")
+    env.progress("ပြီးပြီ", 100)
+    return {"files": [ass_name, srt_name], "notes": notes, "errors": []}
+
+
+def op_nursery(env: Env, req) -> dict:
+    """The song video: the pictures / clips in `files` (in order) shown over the song in `file`, with karaoke lyrics from
+    `srt_file` (an .ass or .srt made by the karaoke op) when given. `durations` are the app's planned seconds per scene
+    (scaled to the song length); without them the scenes are equal. Everything is only read; the video is a new file."""
+    names = list(getattr(req, "files", []) or [])
+    if not names:
+        raise ValueError("ပုံ / clip မရွေးထားဘူး")
+    if len(names) > nc.MAX_ITEMS:
+        raise ValueError(f"ပုံ/clip {nc.MAX_ITEMS} ခုထက် မများရဘူး")
+    items = [str(file_path(env.lib, n, ("image", "video"))) for n in names]
+    audio = file_path(env.lib, req.file, ("audio",))
+    sub = _lib_sub(env, req.srt_file) if getattr(req, "srt_file", "") else None
+    free_ok(env.lib)
+    song = duration_ms(env, audio) / 1000.0
+    if song <= 0:
+        raise RuntimeError("သီချင်းအရှည် မဖတ်နိုင်ဘူး")
+    weights = [float(x) for x in (getattr(req, "durations", []) or [])]
+    durs = nc.plan_durations(len(items), song, weights if len(weights) == len(items) else None)
+    stem = re.sub(r"[^\w\-. ]", "_", os.path.splitext(audio.name)[0]).strip(" .") or "song"
+    name = sc.unique_name(f"{stem}_video", ".mp4", [f.name for f in env.lib.iterdir()])
+    out = env.lib / name
+    gpu = has_nvenc(env.ffmpeg)
+    notes = ["GPU (nvenc) နဲ့ ထုတ်တယ်" if gpu else "CPU နဲ့ ထုတ်တယ် (GPU runtime ရွေးရင် ပိုမြန်တယ်)"]
+    if len(weights) not in (0, len(items)):
+        notes.append("scene အချိန် အရေအတွက် ပုံအရေအတွက်နဲ့ မကိုက်လို့ အညီအမျှ ခွဲထားတယ်")
+    with tempfile.TemporaryDirectory() as tmp:
+        sub_path = None
+        if sub is not None:
+            sub_path = os.path.join(tmp, "lyrics" + sub.suffix.lower())
+            shutil.copyfile(sub, sub_path)
+        cmd = nc.build_slideshow_cmd(env.ffmpeg, items, str(audio), str(out), durs, song, getattr(req, "ratio", "16:9"), 30, sub_path,
+                                     getattr(req, "font", "Padauk") or "Padauk", gpu,
+                                     loudnorm=bool(getattr(req, "loudnorm", True)), ken_burns=bool(getattr(req, "ken_burns", True)),
+                                     fades=bool(getattr(req, "fades", False)), res=str(getattr(req, "video_res", "720p") or "720p"),
+                                     speed=str(getattr(req, "speed_mode", "balanced") or "balanced"))
+        env.progress("ပုံတွေနဲ့ သီချင်း ပေါင်းနေတယ်", 1)
+        try:
+            run_ffmpeg_progress(env, cmd, int(song * 1000), "ဗီဒီယို ထုတ်နေတယ်")
+        except BaseException:
+            out.unlink(missing_ok=True)
+            raise
+    if not out.exists() or out.stat().st_size < 1024:
+        out.unlink(missing_ok=True)
+        raise RuntimeError("ဗီဒီယို မထွက်ဘူး")
+    notes.append("ပုံ/clip ကို သီချင်းအချိန်ပေါ် ခွဲပြထားတာ — ပုံတွေ မူပိုင်ခွင့်၊ AI ဖော်ပြချက်ကို upload မတင်ခင် စစ်ပါ")
+    env.progress("ပြီးပြီ", 100)
+    return {"files": [name], "notes": notes, "errors": []}
 
 
 # ---- zip --------------------------------------------------------------------
