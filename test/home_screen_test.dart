@@ -23,12 +23,12 @@ Future<void> _pumpHome(WidgetTester t) async {
 void main() {
   testWidgets('Home shows four category cards and the standalone tools, nothing twice', (t) async {
     await _pumpHome(t);
-    for (final title in ['Recap & Drama', 'Voice & Audio', 'Subtitle / SRT', 'Video & Render']) {
+    for (final title in ['Recap', 'Voice', 'Subtitle', 'Video']) {
       expect(find.text(title), findsOneWidget);
     }
-    expect(find.text('Recap · Queue · Library · Fair Use'), findsOneWidget);
-    expect(find.text('TTS / MP3 · Dhamma Studio · Offline'), findsOneWidget);
-    expect(find.text('SRT ပြင် · အမြန် · ခွဲ'), findsOneWidget);
+    expect(find.text('Recap · Video · Queue · Library'), findsOneWidget);
+    expect(find.text('TTS / MP3 · Dhamma'), findsOneWidget);
+    expect(find.text('Subtitle Studio'), findsOneWidget);
     expect(find.text('Index · Scene · Editor · Render'), findsOneWidget);
 
     expect(find.text('Tools & Channels'), findsOneWidget);
@@ -61,6 +61,24 @@ void main() {
     }
   });
 
+  testWidgets('no technical wording on Home or in the sheets', (t) async {
+    await _pumpHome(t);
+    final banned = RegExp(r'colab|\bapi\b|url#token|chunk|bitrate|\bfps\b|web app|handoff', caseSensitive: false);
+    List<String> texts() => [for (final w in t.widgetList<Text>(find.byType(Text))) w.data ?? w.textSpan?.toPlainText() ?? ''];
+    for (final x in texts()) {
+      expect(banned.hasMatch(x), isFalse, reason: 'Home: $x');
+    }
+    for (final key in ['hubRecap', 'hubVoice', 'hubVideo']) {
+      await t.tap(find.byKey(Key(key)));
+      await t.pumpAndSettle();
+      for (final x in texts()) {
+        expect(banned.hasMatch(x), isFalse, reason: '$key: $x');
+      }
+      await t.tapAt(const Offset(200, 20));
+      await t.pumpAndSettle();
+    }
+  });
+
   testWidgets('a project-dependent row asks for a project and closes the sheet', (t) async {
     await _pumpHome(t);
     await t.tap(find.byKey(const Key('hubRecap')));
@@ -71,7 +89,7 @@ void main() {
     expect(find.text('Copyright & Fair Use'), findsNothing);
   });
 
-  testWidgets('Subtitle / SRT card opens straight away and asks for a project when there is none', (t) async {
+  testWidgets('Subtitle card opens straight away and asks for a project when there is none', (t) async {
     await _pumpHome(t);
     await t.tap(find.byKey(const Key('hubSubtitle')));
     await t.pumpAndSettle();
