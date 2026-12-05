@@ -78,10 +78,10 @@ const _hubs = <_Hub>[
   _Hub(
     key: 'hubRecap',
     title: 'Recap',
-    sub: 'Recap · Video · Queue · Library',
+    sub: 'Recap · Video · Queue',
     icon: Icons.auto_awesome_rounded,
     color: Color(0xFF8B5CF6),
-    codes: ['GM', 'VR', 'RQ', 'DL', 'FU'],
+    codes: ['GM', 'VR', 'RQ'],
   ),
   _Hub(
     key: 'hubVoice',
@@ -107,10 +107,18 @@ const _hubs = <_Hub>[
     color: Color(0xFFFF9F43),
     codes: ['VI', 'SR', 'ED', 'RN'],
   ),
+  _Hub(
+    key: 'hubPublish',
+    title: 'Publish',
+    sub: 'Creator · Library · Fair Use · Upload',
+    icon: Icons.cloud_upload_rounded,
+    color: Color(0xFFFF6B9D),
+    codes: ['MS', 'DL', 'FU', 'UP'],
+  ),
 ];
 
 /// The standalone channels and utilities under "Tools & Channels" (each appears once; none is inside a hub).
-const _toolCodes = <String>['NS', 'NV', 'NW', 'MS', 'UP', 'BK', 'SS'];
+const _toolCodes = <String>['NS', 'NV', 'NW', 'BK', 'SS'];
 
 IconData _iconFor(String code) => switch (code) {
       'GM' => Icons.auto_awesome_rounded,
