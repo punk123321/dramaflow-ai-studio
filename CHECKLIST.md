@@ -1168,3 +1168,15 @@ User said "continue". Three buttons of the v14 layout were only placeholders; th
 | "🧹 ရှင်းမယ်": asks first, then `POST /api/cleanup` (empties uploaded sermons on the server; the app forgets its upload so the next export uploads again; finished videos are not touched) | same | **No** |
 | "⬆ ပုံသိမ်းမယ်": sends the chosen preacher photo to `POST /api/sayadaws/save` (Drive library, named by the speaker box), then reloads the library carousel | same (multipart body) | **No** |
 Honest limits: tested only against a fake local server, never a real Colab; these three need Online. Still "not in the app yet": Video Cover, Multi-Image Slideshow, custom font upload, Intro / Outro video (they need a video / font file picker that the app does not have yet).
+
+## TE-92: Shorts Studio (from youtube_shorts_studio-v3.zip) (2026-12-05)
+User attached the zip and asked to integrate `ShortsStudioScreen` and its services with the exact UI. The screen's layout, colours, texts and widgets are copied as they were; only the plumbing is changed to what the app already has (the zip needed dio, shared_preferences, gal, youtube_explode_dart and ffmpeg_kit — none of them added; ffmpeg_kit is retired).
+| Part | Check | Phone-tested |
+|---|---|---|
+| Home: ONE new tile "Shorts Studio" (code SS); Home styling untouched | analyzer | **No** |
+| `lib/ui/shorts_studio_screen.dart`: the zip's screen. Changes only: server address kept in the app database (not shared_preferences), save to Gallery through the app's own channel (share sheet if refused), `withOpacity` → `withAlpha`, a 40-minute limit and 8-misses-in-a-row tolerance on the Colab polling | analyzer + CI | **No** |
+| `lib/platform/shorts_api_service.dart`: `/health`, `/find-highlights`, `/process-short`, `/status`, `/download` with dart:io HttpClient; readable errors | `shorts_test.dart` (local fake server) | **No** |
+| `lib/core/shorts.dart`: highlight reader, viral title + hashtags (youtube / reels / tiktok, my / en), server address cleaner, Quick Local job (1080×1920, crop or blur, keeps sound, stays inside the video) | `shorts_test.dart` | **No** |
+| `lib/platform/local_shorts_service.dart`: Quick Local = the phone's own Media3 renderer; YouTube title / channel for the preview card via YouTube's public oEmbed | compiled by CI only | **No** |
+| `tools/shorts_studio/`: the zip's Colab server (`server.py`, `colab_runner.py`) + README | `py_compile` only | **No** |
+Honest limits: **Quick Local no longer downloads from YouTube on the phone** (that needed youtube_explode_dart + ffmpeg_kit); it asks for a video already on the phone and cuts the 9:16 Short from it — the pasted link is only used for the title / hashtags. The Colab server (AI highlight, face / action track, Whisper subtitles) was never run against a real Colab; nothing here was run on a phone. The preview card shows no duration (oEmbed has none). Not merged into main.
