@@ -52,7 +52,7 @@ const _modules = <_Module>[
   _Module('MS', 'Creator Studio', 'Download · ဖြတ် · စာတန်း · YouTube', Color(0xFF34D399), 16, _Action.mediaStudio),
   _Module('NS', 'Nursery Song', 'ကလေးသီချင်း video', Color(0xFFFF8FC8), 17, _Action.nursery),
   _Module('DH', 'Dhamma Studio Hub', 'ဓမ္မ video ပြုလုပ်ရန်', Color(0xFFD99329), 18, _Action.dhamma),
-  _Module('DO', 'Dhamma (Offline)', 'ဖုန်းပေါ်မှာပဲ video ထုတ်', Color(0xFFFFC857), 18, _Action.dhammaOffline),
+  _Module('DO', 'Dhamma Studio', 'ဓမ္မ video ထုတ် · ဖုန်းပေါ်/Colab', Color(0xFFFFC857), 18, _Action.dhammaOffline),
   _Module('SS', 'Shorts Studio', 'Link → 9:16 Short · AI Highlight', Color(0xFFFF3B5C), 19, _Action.shorts),
   _Module('NV', 'News Video', 'သတင်း → ဗီဒီယို', Color(0xFF22D3EE), 15, _Action.newsVideo),
   _Module('NW', 'သတင်း (RSS)', 'သတင်းဖတ်၊ script ရေး', Color(0xFF2FA8FF), 14, _Action.news),
@@ -89,7 +89,7 @@ const _hubs = <_Hub>[
     sub: 'TTS / MP3 · Dhamma',
     icon: Icons.mic_rounded,
     color: Color(0xFFEC4899),
-    codes: ['TT', 'DH', 'DO'],
+    codes: ['TT', 'DO'],
   ),
   _Hub(
     key: 'hubSubtitle',

@@ -20,6 +20,7 @@ import '../platform/dhamma_api_client.dart';
 import '../platform/dhamma_channel.dart';
 import '../platform/render_channel.dart';
 import 'dhamma_card.dart';
+import 'dhamma_hub_screen.dart';
 import 'dhamma_v14_kit.dart';
 import 'dhamma_v14_painter.dart';
 
@@ -30,7 +31,6 @@ const _stepLabels = {
   4: 'အဆင့် 4 / 4 · Video Export',
 };
 
-const _soon = 'ဒီအပိုင်းကို app ထဲ မထည့်ရသေးပါ (နောက်အဆင့်မှာ ထည့်မယ်)';
 
 /// Dhamma Studio Hub Pro v14 as a native screen: the same dark / gold look, 4 steps, sticky live preview, 20 + 20 + 20
 /// carousels and accordion cards (see tools/dhamma_hub/index.html). Works without internet (Offline: the video is made on the
@@ -340,6 +340,17 @@ class _DhammaOfflineScreenState extends State<DhammaOfflineScreen> with SingleTi
       _toast('ပုံ ဖတ်မရပါ: ${e.message}', 'err');
       return null;
     }
+  }
+
+  /// The parts that are not in this screen yet (Video Cover, Multi-Image Slideshow, custom font, Intro / Outro) are in the full
+  /// Dhamma Studio Hub page of the person's own server: open it here (it uses the same saved server address).
+  void _openWebHub() {
+    if (_serverUrl == null) {
+      _toast('ဒီအပိုင်းက Colab server ချိတ်ထားမှ ရတယ် — အပေါ်က server badge ကို နှိပ်ပြီး address ထည့်ပါ', 'warn');
+      return;
+    }
+    _toast('ဒီအပိုင်းကို Web Hub မှာ ဖွင့်မယ် (ဒီ screen ရဲ့ ရွေးထားတာတွေ မပါဘူး)');
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DhammaHubScreen()));
   }
 
   void _toast(String m, [String type = 'info']) {
@@ -1505,12 +1516,12 @@ class _DhammaOfflineScreenState extends State<DhammaOfflineScreen> with SingleTi
           padding: const EdgeInsets.only(top: 10),
           child: V14Two([
             V14Btn(fill: true, onTap: _pickOwnBg, child: const Text('🖼️ ကိုယ်ပိုင် ပုံ တင်မယ်')),
-            V14Btn(fill: true, kind: V14Kind.gold, onTap: () => _toast(_soon), child: const Text('🎞️ Video Cover တင်မယ်')),
+            V14Btn(fill: true, kind: V14Kind.gold, onTap: () => _openWebHub(), child: const Text('🎞️ Video Cover တင်မယ်')),
           ]),
         ),
         Padding(
           padding: const EdgeInsets.only(top: 8),
-          child: V14Btn(small: true, fill: true, borderColor: V14c.gold, textColor: V14c.goldHi, onTap: () => _toast(_soon), child: const Text('🖼️🖼️ Multi-Image Slideshow (ပုံ ၅–၁၀ ပုံ တင်ပြီး အလှည့်ကျပြမယ်)')),
+          child: V14Btn(small: true, fill: true, borderColor: V14c.gold, textColor: V14c.goldHi, onTap: () => _openWebHub(), child: const Text('🖼️🖼️ Multi-Image Slideshow (ပုံ ၅–၁၀ ပုံ တင်ပြီး အလှည့်ကျပြမယ်)')),
         ),
         V14Strip(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1949,7 +1960,7 @@ class _DhammaOfflineScreenState extends State<DhammaOfflineScreen> with SingleTi
               const SizedBox(height: 10),
               for (final f in const [('Noto Sans Myanmar', 'Noto Sans'), ('Noto Serif Myanmar', 'Noto Serif'), ('Padauk', 'Padauk')]) _fontItem(f.$1, f.$2),
               const SizedBox(height: 6),
-              V14Btn(kind: V14Kind.gold, fill: true, pad: const EdgeInsets.all(14), onTap: () => _toast(_soon), child: const Text('⬆ Font တင်မယ် (.ttf / .otf / .woff2)')),
+              V14Btn(kind: V14Kind.gold, fill: true, pad: const EdgeInsets.all(14), onTap: () => _openWebHub(), child: const Text('⬆ Font တင်မယ် (.ttf / .otf / .woff2)')),
               const SizedBox(height: 6),
               Text('ဖုန်းမှာ ပါပြီးသား Myanmar font နဲ့ ပြတာပါ — ရွေးထားတဲ့ font ဖုန်းထဲမှာ မရှိရင် ဖုန်းရဲ့ ပုံမှန် font နဲ့ ပြမယ်။', style: v14Muted(11)),
             ]),
@@ -2148,8 +2159,8 @@ class _DhammaOfflineScreenState extends State<DhammaOfflineScreen> with SingleTi
             if (!canColab) Padding(padding: const EdgeInsets.only(top: 6, bottom: 4), child: Text('အပေါ်က အသံ option တွေ Colab နဲ့ ထုတ်မှပဲ သက်ရောက်တယ် (Offline မှာ အသံကို မပြင်ဘူး)။ Publishing Pack ကို app ထဲ မထည့်ရသေးပါ။', style: v14Muted(11))),
             const SizedBox(height: 10),
             V14Two([
-              V14Btn(small: true, fill: true, onTap: () => _toast(_soon), child: const Text('🎬 Intro Video', style: TextStyle(fontSize: 11.5))),
-              V14Btn(small: true, fill: true, onTap: () => _toast(_soon), child: const Text('🎬 Outro Video', style: TextStyle(fontSize: 11.5))),
+              V14Btn(small: true, fill: true, onTap: () => _openWebHub(), child: const Text('🎬 Intro Video', style: TextStyle(fontSize: 11.5))),
+              V14Btn(small: true, fill: true, onTap: () => _openWebHub(), child: const Text('🎬 Outro Video', style: TextStyle(fontSize: 11.5))),
             ]),
             const SizedBox(height: 10),
             V14Check(value: _saveDrive, onChanged: (v) => setState(() => _saveDrive = v), label: '📁 Google Drive (MyDrive/DhammaStudioHub) ထဲ အလိုအလျောက်သိမ်းမယ်', size: 12.5),

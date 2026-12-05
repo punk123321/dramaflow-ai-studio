@@ -37,7 +37,7 @@ void main() {
       expect(find.text(title), findsOneWidget, reason: title);
     }
     // The items that live inside a card are not on the page itself.
-    for (final title in ['Recap Studio', 'Video Recap', 'Recap Queue', 'Creator Studio', 'Drama Library', 'Copyright & Fair Use', 'Upload & Thumbnail', 'TTS / MP3', 'Dhamma Studio Hub', 'Dhamma (Offline)', 'Video Index', 'Scene Studio', 'Video Editor', 'Render Center']) {
+    for (final title in ['Recap Studio', 'Video Recap', 'Recap Queue', 'Creator Studio', 'Drama Library', 'Copyright & Fair Use', 'Upload & Thumbnail', 'TTS / MP3', 'Dhamma Studio', 'Video Index', 'Scene Studio', 'Video Editor', 'Render Center']) {
       expect(find.text(title), findsNothing, reason: title);
     }
   });
@@ -46,7 +46,7 @@ void main() {
     await _pumpHome(t);
     final sheets = {
       'hubRecap': ['Recap Studio', 'Video Recap', 'Recap Queue'],
-      'hubVoice': ['TTS / MP3', 'Dhamma Studio Hub', 'Dhamma (Offline)'],
+      'hubVoice': ['TTS / MP3', 'Dhamma Studio'],
       'hubVideo': ['Video Index', 'Scene Studio', 'Video Editor', 'Render Center'],
       'hubPublish': ['Creator Studio', 'Drama Library', 'Copyright & Fair Use', 'Upload & Thumbnail'],
     };
@@ -79,6 +79,15 @@ void main() {
       await t.tapAt(const Offset(200, 20));
       await t.pumpAndSettle();
     }
+  });
+
+  testWidgets('Voice card has ONE Dhamma entry (the old Hub and Offline entries are merged)', (t) async {
+    await _pumpHome(t);
+    await t.tap(find.byKey(const Key('hubVoice')));
+    await t.pumpAndSettle();
+    expect(find.text('Dhamma Studio'), findsOneWidget);
+    expect(find.text('Dhamma Studio Hub'), findsNothing);
+    expect(find.text('Dhamma (Offline)'), findsNothing);
   });
 
   testWidgets('a project-dependent row asks for a project and closes the sheet', (t) async {
