@@ -1199,3 +1199,11 @@ User: "Url ကို တခုတည်း ဖြစ်အောင်လုပ�
 | Settings → stock-footage keys (Pexels / Pixabay / Unsplash) next to the Gemini and AssemblyAI keys, so every API key is in Settings | analyzer + CI | **No** |
 | Dhamma Studio Hub asked the News slot for the Dhamma address; now it asks the Recap slot (the News slot now has `/news` in it) | analyzer + CI | **No** |
 Honest limits: nothing was run on a real Colab or phone; the other screens that still show their own address / key boxes (Audio step, News Video, Shorts "Setup GPU", Dhamma) are unchanged and read / write the same stored values; `Shorts` has no token; an old setup with separate tunnels still works if its addresses are typed into those boxes. Not merged into main.
+
+## TE-97: Dhamma Hub + Dhamma Offline merged into one entry (2026-12-05)
+User: "Dhamma hub နဲ့ Dhamma offline ကိုတခုတည်း ပေါင်းလိုက်လို့မရဘူးလား".
+| Part | Check | Phone-tested |
+|---|---|---|
+| Home → Voice card lists ONE "Dhamma Studio" (the native v14 screen: Offline on the phone, Online with Colab). The old "Dhamma Studio Hub" and "Dhamma (Offline)" rows are gone from Home (module codes DH / DO kept in the file) | `home_screen_test.dart` | **No** |
+| In the native screen, the 5 buttons that said "not in the app yet" (Video Cover, Multi-Image Slideshow, font upload, Intro, Outro) now open the full Hub web page of the same server (same saved address) when Online is connected, else say to connect first | analyzer + CI (the screen itself has no widget test) | **No** |
+Honest limits: the Hub web page is a separate page — what was set in the native screen is not carried into it; the Hub page is still a WebView of the server, so its own features (Multi-Shorts, profiles, Telegram) are reached only through those five buttons; nothing phone-tested. Not merged into main.
