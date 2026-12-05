@@ -1159,3 +1159,12 @@ User: "Do NOT change or redesign the UI. Keep the exact dark/gold design, palett
 | `lib/ui/dhamma_v14_kit.dart` + `dhamma_offline_screen.dart`: brand bar + server pill, Back / "အဆင့် n / 4" / Next, sticky Live Preview (ratio buttons, safe zone, seek, Play, Thumbnail), steps 1–4 with the v14 colours, 20 + 20 + 20 carousels, accordion cards (Blend / Monk / Logo / Effects / Stickers), text drawers, export page | analyzer only | **No** |
 | Home: still ONE tile ("Dhamma (Offline)"); Home styling untouched. The phone icon I had put on the old WebView Hub top bar is removed — the old Hub is unchanged | analyzer | **No** |
 Honest limits: the 20 cover pictures live on the Colab server (`/assets/bg_*.jpg`), not in the app — Online loads and caches them, Offline shows the v14 dark-brown fallback until you pick your own picture; some buttons still say "not in the app yet" (Video Cover, Multi-Image Slideshow, custom fonts, Intro / Outro, saving a preacher photo to the Drive library, some export modes) — they are in the v14 layout but are step 3 / 4 work; a 9:16 / 1:1 preview is cut down so it cannot fill the whole screen; nothing was run on a phone or against a real Colab server; the exact look versus the web page has not been compared on a device.
+
+## TE-91: Dhamma Studio — the Colab-backed buttons that said "not in the app yet" now work (2026-12-05)
+User said "continue". Three buttons of the v14 layout were only placeholders; the Colab server already has their endpoints, so they now call them.
+| Part | Check | Phone-tested |
+|---|---|---|
+| "📂 Export ထုတ်ပြီးသား ဗီဒီယိုများ": list of the videos kept on the server (newest 8 shown; `GET /api/exports`), ⬇ saves one to this phone (Gallery, or the share sheet if Gallery refuses), 🗑 deletes it on the server; Disk figure follows | `dhamma_api_test.dart` (local fake server) | **No** |
+| "🧹 ရှင်းမယ်": asks first, then `POST /api/cleanup` (empties uploaded sermons on the server; the app forgets its upload so the next export uploads again; finished videos are not touched) | same | **No** |
+| "⬆ ပုံသိမ်းမယ်": sends the chosen preacher photo to `POST /api/sayadaws/save` (Drive library, named by the speaker box), then reloads the library carousel | same (multipart body) | **No** |
+Honest limits: tested only against a fake local server, never a real Colab; these three need Online. Still "not in the app yet": Video Cover, Multi-Image Slideshow, custom font upload, Intro / Outro video (they need a video / font file picker that the app does not have yet).

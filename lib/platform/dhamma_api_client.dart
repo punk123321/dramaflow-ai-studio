@@ -214,9 +214,14 @@ class DhammaApi {
   }
 
   /// Saves the finished video of [jobId] into [dest] (a file on the phone), reporting 0-100 when the size is known.
-  Future<void> download(String jobId, File dest, {void Function(int percent)? onProgress}) async {
+  Future<void> download(String jobId, File dest, {void Function(int percent)? onProgress}) => _downloadPath('/api/download/$jobId', dest, onProgress);
+
+  /// Saves a finished video that is kept on the server (`/api/download/file/<name>`) into [dest].
+  Future<void> downloadFile(String filename, File dest, {void Function(int percent)? onProgress}) => _downloadPath('/api/download/file/$filename', dest, onProgress);
+
+  Future<void> _downloadPath(String path, File dest, void Function(int percent)? onProgress) async {
     try {
-      final r = await _open('GET', '/api/download/$jobId');
+      final r = await _open('GET', path);
       final resp = await r.close().timeout(const Duration(seconds: 30));
       if (resp.statusCode != 200) {
         final body = await resp.transform(utf8.decoder).join();
@@ -283,5 +288,59 @@ class DhammaApi {
   /// Sends a test message through the person's Telegram bot (`/api/telegram/test`). Throws with the server's reason.
   Future<void> telegramTest(String token, String chatId) async {
     await _ok('POST', '/api/telegram/test', json: {'bot_token': token.trim(), 'chat_id': chatId.trim()});
+  }
+
+  /// The finished videos kept on the server, newest first (at most 25), and its free disk (`GET /api/exports`).
+  Future<({List<({String name, double mb, int created})> items, double diskFreeGb})> exports() async {
+    final j = await _ok('GET', '/api/exports');
+    final list = j['exports'];
+    final items = <({String name, double mb, int created})>[
+      if (list is List)
+        for (final e in list)
+          if (e is Map && e['filename'] is String) (name: e['filename'] as String, mb: (e['size_mb'] as num?)?.toDouble() ?? 0, created: (e['created'] as num?)?.toInt() ?? 0),
+    ];
+    return (items: items, diskFreeGb: (j['disk_free_gb'] as num?)?.toDouble() ?? 0);
+  }
+
+  /// Deletes one finished video on the server. Returns the free disk in GB afterwards.
+  Future<double> deleteExport(String filename) async {
+    final j = await _ok('DELETE', '/api/exports/$filename');
+    return (j['disk_free_gb'] as num?)?.toDouble() ?? 0;
+  }
+
+  /// Empties the server's upload and chunk folders (`POST /api/cleanup`). Returns MB freed and free disk in GB.
+  Future<({double freedMb, double diskFreeGb})> cleanup() async {
+    final j = await _ok('POST', '/api/cleanup', timeout: const Duration(seconds: 60));
+    return (freedMb: (j['freed_mb'] as num?)?.toDouble() ?? 0, diskFreeGb: (j['disk_free_gb'] as num?)?.toDouble() ?? 0);
+  }
+
+  /// Keeps a preacher photo in the server's Drive library (`POST /api/sayadaws/save`, multipart: name + file).
+  Future<void> saveSayadaw(String name, File photo) async {
+    final bytes = await photo.readAsBytes();
+    final boundary = '----dhamma${DateTime.now().microsecondsSinceEpoch}';
+    final head = StringBuffer()
+      ..write('--$boundary\r\nContent-Disposition: form-data; name="name"\r\n\r\n${name.replaceAll('\r', ' ').replaceAll('\n', ' ')}\r\n')
+      ..write('--$boundary\r\nContent-Disposition: form-data; name="file"; filename="monk.png"\r\nContent-Type: application/octet-stream\r\n\r\n');
+    final headBytes = utf8.encode(head.toString());
+    final tailBytes = utf8.encode('\r\n--$boundary--\r\n');
+    try {
+      final r = await _open('POST', '/api/sayadaws/save');
+      r.headers.set('Content-Type', 'multipart/form-data; boundary=$boundary');
+      r.contentLength = headBytes.length + bytes.length + tailBytes.length;
+      r.add(headBytes);
+      r.add(bytes);
+      r.add(tailBytes);
+      final resp = await r.close().timeout(const Duration(minutes: 1));
+      final body = await resp.transform(utf8.decoder).join();
+      if (resp.statusCode != 200) throw DhammaApiException(dhammaErrorText(resp.statusCode, body));
+    } on DhammaApiException {
+      rethrow;
+    } on TimeoutException {
+      throw DhammaApiException('ပုံသိမ်းတာ အချိန်ကုန်သွားတယ်');
+    } on SocketException {
+      throw DhammaApiException('ပုံသိမ်းတာ ပြတ်သွားတယ် — အင်တာနက် / Colab စစ်ပါ');
+    } on HttpException catch (e) {
+      throw DhammaApiException('Server error: ${e.message}');
+    }
   }
 }

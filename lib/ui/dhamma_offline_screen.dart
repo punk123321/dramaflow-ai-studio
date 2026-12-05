@@ -102,6 +102,9 @@ class _DhammaOfflineScreenState extends State<DhammaOfflineScreen> with SingleTi
   bool _checking = false;
   DriveEntry? _driveSel;
   String? _srvAudioPath;
+  List<({String name, double mb, int created})> _exports = const [];
+  double? _diskGb;
+  bool _keptBusy = false;
   String? _srvAudioFor;
   String? _srvBgmPath;
   String? _srvBgmFor;
@@ -404,7 +407,130 @@ class _DhammaOfflineScreenState extends State<DhammaOfflineScreen> with SingleTi
     }
   }
 
+  /// The finished videos kept on the server and its free disk (shown in "Export ထုတ်ပြီးသား").
+  Future<void> _loadExports() async {
+    final api = _api;
+    if (api == null || !_online) return;
+    try {
+      final r = await api.exports();
+      if (mounted) {
+        setState(() {
+          _exports = r.items;
+          _diskGb = r.diskFreeGb;
+        });
+      }
+    } catch (_) {
+      // The list is a convenience; a failure leaves the old one.
+    }
+  }
+
+  /// Empties the server's upload folders. The sermon has to be uploaded again afterwards.
+  Future<void> _cleanup() async {
+    final api = _api;
+    if (api == null || !_online || _keptBusy) return;
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        backgroundColor: V14c.surface,
+        title: Text('🧹 Colab ပေါ်က upload ဖိုင်တွေ ရှင်းမလား', style: v14Text(15, w: FontWeight.w700)),
+        content: Text('တင်ထားတဲ့ တရားတော်ဖိုင်တွေ ပျက်သွားမယ် (နောက်ထုတ်ရင် ပြန်တင်ရမယ်)။ ထုတ်ပြီးသား video တွေ မထိပါ။', style: v14Muted(12.5)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('မလုပ်တော့ဘူး')),
+          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('ရှင်းမယ်')),
+        ],
+      ),
+    );
+    if (yes != true) return;
+    setState(() => _keptBusy = true);
+    try {
+      final r = await api.cleanup();
+      _srvAudioPath = null;
+      _srvAudioFor = null;
+      if (mounted) setState(() => _diskGb = r.diskFreeGb);
+      _toast('ရှင်းပြီး ${r.freedMb.toStringAsFixed(1)} MB', 'ok');
+    } on DhammaApiException catch (e) {
+      _toast(e.message, 'err');
+    } finally {
+      if (mounted) setState(() => _keptBusy = false);
+    }
+  }
+
+  /// Saves a finished video kept on the server to this phone (Gallery, or the share sheet when Gallery refuses).
+  Future<void> _downloadKept(String name) async {
+    final api = _api;
+    if (api == null || _keptBusy) return;
+    setState(() => _keptBusy = true);
+    _toast('ဖုန်းထဲ ဒေါင်းနေတယ်…');
+    try {
+      final dir = await getTemporaryDirectory();
+      final file = File('${dir.path}/${name.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_')}');
+      await api.downloadFile(name, file);
+      final isMp4 = name.toLowerCase().endsWith('.mp4');
+      final base = file.path.split('/').last.replaceAll(RegExp(r'\.[A-Za-z0-9]+$'), '');
+      if (isMp4) {
+        try {
+          await RenderChannel.saveToGallery(file.path, base);
+        } on PlatformException catch (e) {
+          if (e.code != 'use_export') rethrow;
+          await AudioChannel.export(file.path, '$base.mp4', 'video/mp4');
+        }
+      } else {
+        await AudioChannel.export(file.path, name, 'application/zip');
+      }
+      _toast('သိမ်းပြီး ($name)', 'ok');
+    } on DhammaApiException catch (e) {
+      _toast(e.message, 'err');
+    } on PlatformException catch (e) {
+      _toast('သိမ်းမရပါ: ${e.message}', 'err');
+    } finally {
+      if (mounted) setState(() => _keptBusy = false);
+    }
+  }
+
+  Future<void> _deleteKept(String name) async {
+    final api = _api;
+    if (api == null || _keptBusy) return;
+    setState(() => _keptBusy = true);
+    try {
+      final gb = await api.deleteExport(name);
+      if (mounted) {
+        setState(() {
+          _exports = [for (final e in _exports) if (e.name != name) e];
+          _diskGb = gb;
+        });
+      }
+    } on DhammaApiException catch (e) {
+      _toast(e.message, 'err');
+    } finally {
+      if (mounted) setState(() => _keptBusy = false);
+    }
+  }
+
+  /// Keeps the chosen preacher photo in the server's Drive library under the speaker's name.
+  Future<void> _saveMonkToLibrary() async {
+    final api = _api;
+    final path = _st.monkPath;
+    if (api == null || !_online) {
+      _toast('Online ဖြစ်မှ (Colab ချိတ်ပြီးမှ) သိမ်းလို့ရမယ်', 'err');
+      return;
+    }
+    if (path == null || !File(path).existsSync()) {
+      _toast('ဆရာတော်ပုံကို အရင်ရွေးပါ', 'err');
+      return;
+    }
+    final name = _st.speaker.val.trim().isEmpty ? 'Sayadaw' : _st.speaker.val.trim();
+    try {
+      await api.saveSayadaw(name, File(path));
+      _toast('Drive Library ထဲ သိမ်းပြီး ($name)', 'ok');
+      final list = await api.sayadaws();
+      if (mounted) setState(() => _sayadaws = list);
+    } on DhammaApiException catch (e) {
+      _toast(e.message, 'err');
+    }
+  }
+
   Future<void> _afterOnline() async {
+    unawaited(_loadExports());
     await _prefetchBackgrounds();
     if (_st.blendOn && _st.blendBuddha && _pics.blend == null) {
       _pics.blend = await _presetImage('buddha');
@@ -816,6 +942,7 @@ class _DhammaOfflineScreenState extends State<DhammaOfflineScreen> with SingleTi
         });
       }
       ok = true;
+      unawaited(_loadExports());
     } on DhammaApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } on PlatformException catch (e) {
@@ -1629,7 +1756,7 @@ class _DhammaOfflineScreenState extends State<DhammaOfflineScreen> with SingleTi
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('💾 ဆရာတော်ပုံကို Drive Library ထဲ အမြဲသိမ်းထားမယ်', style: v14Text(11.5, w: FontWeight.w700, c: V14c.text2)),
               const SizedBox(height: 6),
-              V14Btn(small: true, fill: true, borderColor: V14c.gold, textColor: V14c.goldHi, onTap: () => _toast(_soon), child: const Text('⬆ ပုံသိမ်းမယ်')),
+              V14Btn(small: true, fill: true, borderColor: V14c.gold, textColor: V14c.goldHi, onTap: _saveMonkToLibrary, child: const Text('⬆ ပုံသိမ်းမယ်')),
             ]),
           ),
           const SizedBox(height: 10),
@@ -2062,13 +2189,32 @@ class _DhammaOfflineScreenState extends State<DhammaOfflineScreen> with SingleTi
               Flexible(child: Text('📂 Export ထုတ်ပြီးသား ဗီဒီယိုများ', style: v14Text(13, w: FontWeight.w700))),
               const SizedBox(width: 6),
               Row(mainAxisSize: MainAxisSize.min, children: [
-                Text(_online ? 'Disk: ${_health!.diskFreeGb.toStringAsFixed(0)} GB free' : 'Disk: -- GB free', style: v14Muted(11)),
+                Text(_online ? 'Disk: ${(_diskGb ?? _health!.diskFreeGb).toStringAsFixed(0)} GB free' : 'Disk: -- GB free', style: v14Muted(11)),
                 const SizedBox(width: 6),
-                V14Btn(small: true, pad: const EdgeInsets.symmetric(horizontal: 8, vertical: 3), onTap: () => _toast(_soon), child: const Text('🧹 ရှင်းမယ်', style: TextStyle(fontSize: 10.5))),
+                V14Btn(small: true, pad: const EdgeInsets.symmetric(horizontal: 8, vertical: 3), onTap: _online ? _cleanup : () => _toast('Online ဖြစ်မှ သုံးလို့ရမယ်', 'err'), child: const Text('🧹 ရှင်းမယ်', style: TextStyle(fontSize: 10.5))),
               ]),
             ]),
             const SizedBox(height: 8),
             Text(_done != null ? '🎬 ${_done!.path.split('/').last} · ${dhammaDuration(_done!.durationMs)} · ${(_done!.sizeBytes / 1048576).toStringAsFixed(1)} MB' : 'Export ထုတ်ထားသော ဖိုင် မရှိသေးပါ။', style: v14Muted(12)),
+            if (_online && _exports.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              for (final e in _exports.take(8))
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Row(children: [
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(e.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: v14Text(12, w: FontWeight.w600)),
+                        Text('${e.mb.toStringAsFixed(1)} MB', style: v14Muted(10.5)),
+                      ]),
+                    ),
+                    const SizedBox(width: 6),
+                    V14Btn(small: true, pad: const EdgeInsets.symmetric(horizontal: 9, vertical: 4), onTap: _keptBusy ? null : () => _downloadKept(e.name), child: const Text('⬇', style: TextStyle(fontSize: 12))),
+                    const SizedBox(width: 6),
+                    V14Btn(small: true, pad: const EdgeInsets.symmetric(horizontal: 9, vertical: 4), onTap: _keptBusy ? null : () => _deleteKept(e.name), child: const Text('🗑', style: TextStyle(fontSize: 12))),
+                  ]),
+                ),
+            ],
           ]),
         ),
       ]),
