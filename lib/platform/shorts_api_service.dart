@@ -142,6 +142,7 @@ class ShortsApiService {
       await sink.close();
       sink = null;
       if (got == 0) throw Exception('ဗီဒီယို ဖိုင် အလွတ်ပါ');
+      onProgress(1.0);
     } on TimeoutException {
       throw Exception('ဒေါင်းလုဒ် ရပ်သွားပါပြီ (အချိန်ကုန်)');
     } on SocketException catch (e) {
