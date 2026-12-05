@@ -40,7 +40,10 @@ void main() {
         builder: (ctx) => Scaffold(
           body: Center(
             child: ElevatedButton(
-              onPressed: () async => onResult?.call(await showQuickVoiceSheet(ctx, initialText: initialText)),
+              onPressed: () async {
+                final r = await showQuickVoiceSheet(ctx, initialText: initialText);
+                onResult?.call(r);
+              },
               child: const Text('open'),
             ),
           ),
