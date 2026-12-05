@@ -1188,3 +1188,14 @@ User: "Backend file ပေးပါ အကုန်လုံးအတွက်".
 | `tools/shorts_studio/server.py`: Whisper loads on first subtitle job, CPU fallback, `/health` gpu field | `py_compile` only | **No** |
 | Notebook: all code cells parse; the Launcher compiles | syntax only | **No** |
 Honest limits: nothing was run on a real Colab (no network here); the Shorts server has no token; Whisper on one GPU for Dhamma and Shorts at once can run out of memory; Dhamma (Offline) and Quick Local Shorts need no backend. Not merged into main.
+
+## TE-96: one Colab address, entered once in Settings (2026-12-05)
+User: "Url ကို တခုတည်း ဖြစ်အောင်လုပ်လို့မရဘူးလား" and "API key နဲ့ url တွေကို setting ထဲက တနေရာထဲမှာပဲ ထည့်စရာလိုအောင်လုပ်ပေး".
+| Part | Check | Phone-tested |
+|---|---|---|
+| `tools/gateway/gateway.py` (standard library only): ONE tunnel → port 8080 → `/news/*` News (prefix removed), `/shorts/*` Shorts (prefix removed), `/`, `/api/*`, `/assets/*` Dhamma, everything else DramaFlow; headers / bodies pass through, replies are streamed, a stopped server gives a 502 message | `tools/gateway/test_gateway.py` (3 pytest tests: routing, real round trip through the gateway to fake servers incl. chunked reply and a 3 MB body, 502) — run here, pass | **No** (never run on Colab) |
+| Notebook Launcher: starts the 4 servers on local ports + the gateway, opens ONE tunnel, prints ONE `URL#TOKEN`; News uses the same token; the address for `/dhamma/url` is the same one | `build_all_in_one_notebook.py --check` same; all cells + Launcher parse | **No** |
+| Settings → "Colab Backend": one box for `URL#TOKEN`; save fills the Recap slot, the News Video slot (`<base>/news`, other News settings kept), the Shorts address (`<base>/shorts`) and the Dhamma address (`<base>`); "စစ်ကြည့်မယ်" asks the four `health` pages and shows ✓ / ✗ per server | `backend_link_test.dart`, `settings_screen_test.dart` (CI) | **No** |
+| Settings → stock-footage keys (Pexels / Pixabay / Unsplash) next to the Gemini and AssemblyAI keys, so every API key is in Settings | analyzer + CI | **No** |
+| Dhamma Studio Hub asked the News slot for the Dhamma address; now it asks the Recap slot (the News slot now has `/news` in it) | analyzer + CI | **No** |
+Honest limits: nothing was run on a real Colab or phone; the other screens that still show their own address / key boxes (Audio step, News Video, Shorts "Setup GPU", Dhamma) are unchanged and read / write the same stored values; `Shorts` has no token; an old setup with separate tunnels still works if its addresses are typed into those boxes. Not merged into main.
