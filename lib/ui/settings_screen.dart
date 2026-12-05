@@ -387,13 +387,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SectionTitle('Data'),
                 _Card(
-                  child: ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.backup_rounded, color: DfColors.accent),
-                    title: const Text('Backup / Restore'),
-                    subtitle: const Text('Project တွေ သိမ်း/ပြန်ယူ', style: TextStyle(fontSize: 12)),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const BackupScreen())),
+                  // The card paints a background, so the tile needs its own Material for its ripple to show.
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.backup_rounded, color: DfColors.accent),
+                      title: const Text('Backup / Restore'),
+                      subtitle: const Text('Project တွေ သိမ်း/ပြန်ယူ', style: TextStyle(fontSize: 12)),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const BackupScreen())),
+                    ),
                   ),
                 ),
                 const SectionTitle('About'),
