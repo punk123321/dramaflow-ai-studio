@@ -8,6 +8,7 @@ import '../data/project.dart';
 import '../state/project_store.dart';
 import 'dhamma_hub_screen.dart';
 import 'dhamma_offline_screen.dart';
+import 'shorts_studio_screen.dart';
 import 'dialogs.dart';
 import 'fair_use_screen.dart';
 import 'subtitle_studio_screen.dart';
@@ -24,7 +25,7 @@ import 'recap_queue_screen.dart';
 import 'studio_screen.dart';
 import 'widgets.dart';
 
-enum _Action { none, newsVideo, stage, workflow, library, studio, fairUse, transformative, publish, backup, videoRecap, sceneRecap, news, recapQueue, mediaStudio, nursery, dhamma, dhammaOffline }
+enum _Action { none, newsVideo, stage, workflow, library, studio, fairUse, transformative, publish, backup, videoRecap, sceneRecap, news, recapQueue, mediaStudio, nursery, dhamma, dhammaOffline, shorts }
 
 class _Module {
   const _Module(this.code, this.title, this.sub, this.color, this.phase, [this.action = _Action.none]);
@@ -52,6 +53,7 @@ const _modules = <_Module>[
   _Module('NS', 'Nursery Song', 'ကလေးသီချင်း video · prompt + Colab', Color(0xFFFF8FC8), 17, _Action.nursery),
   _Module('DH', 'Dhamma Studio Hub', 'ဓမ္မ video · Colab web app', Color(0xFFD99329), 18, _Action.dhamma),
   _Module('DO', 'Dhamma (Offline)', 'ဖုန်းပေါ်မှာပဲ video ထုတ် · Colab မလို', Color(0xFFFFC857), 18, _Action.dhammaOffline),
+  _Module('SS', 'Shorts Studio', 'Link → 9:16 Short · AI Highlight (Colab)', Color(0xFFFF3B5C), 19, _Action.shorts),
   _Module('NV', 'News Video', 'သတင်း → ဗီဒီယို (Colab)', Color(0xFF22D3EE), 15, _Action.newsVideo),
   _Module('NW', 'သတင်း (RSS)', 'သတင်းဖတ်၊ script ရေး', Color(0xFF2FA8FF), 14, _Action.news),
   _Module('BK', 'Backup / Restore', 'Project သိမ်း/ပြန်ယူ', Color(0xFF8E9AAF), 12, _Action.backup),
@@ -576,6 +578,11 @@ void _openModule(BuildContext context, _Module module, VoidCallback onOpenWorkfl
     push(const DhammaOfflineScreen());
     return;
   }
+  if (module.action == _Action.shorts) {
+    // Needs no project: the link goes to the user's own Colab server, or a video on this phone is cut here.
+    push(const ShortsStudioScreen());
+    return;
+  }
   if (module.action == _Action.dhamma) {
     // Needs no project: it is the user's own web app on their Colab, shown full screen.
     push(const DhammaHubScreen());
@@ -625,6 +632,7 @@ void _openModule(BuildContext context, _Module module, VoidCallback onOpenWorkfl
     case _Action.nursery:
     case _Action.dhamma:
     case _Action.dhammaOffline:
+    case _Action.shorts:
     case _Action.backup:
     case _Action.none:
       break;
