@@ -61,35 +61,78 @@ const _modules = <_Module>[
 ];
 
 
-class _Feature {
-  const _Feature(this.code, this.icon, this.color);
-  final String code;
+/// One of the four category cards on Home. Tapping it opens a sheet with [codes] (module codes), except a card that has
+/// [direct] set: that one opens its module at once.
+class _Hub {
+  const _Hub({required this.key, required this.title, required this.sub, required this.icon, required this.color, this.codes = const [], this.direct});
+  final String key;
+  final String title;
+  final String sub;
   final IconData icon;
   final Color color;
+  final List<String> codes;
+  final String? direct;
 }
 
-/// The studio steps shown as big tiles, in working order. Everything else is a
-/// small chip under "Tools".
-const _mainFeatures = <_Feature>[
-  _Feature('VI', Icons.view_timeline_rounded, Color(0xFFFF9F43)),
-  _Feature('GM', Icons.auto_awesome_rounded, Color(0xFF8B5CF6)),
-  _Feature('SR', Icons.grid_view_rounded, Color(0xFFFF7A59)),
-  _Feature('TT', Icons.mic_rounded, Color(0xFFEC4899)),
-  _Feature('ST', Icons.closed_caption_rounded, Color(0xFF22D3EE)),
-  _Feature('ED', Icons.movie_filter_rounded, Color(0xFF6C8CFF)),
-  _Feature('RN', Icons.rocket_launch_rounded, Color(0xFF34D399)),
+const _hubs = <_Hub>[
+  _Hub(
+    key: 'hubRecap',
+    title: 'Recap & Drama',
+    sub: 'Recap · Queue · Library · Fair Use',
+    icon: Icons.auto_awesome_rounded,
+    color: Color(0xFF8B5CF6),
+    codes: ['GM', 'VR', 'RQ', 'DL', 'FU'],
+  ),
+  _Hub(
+    key: 'hubVoice',
+    title: 'Voice & Audio',
+    sub: 'TTS / MP3 · Dhamma Studio · Offline',
+    icon: Icons.mic_rounded,
+    color: Color(0xFFEC4899),
+    codes: ['TT', 'DH', 'DO'],
+  ),
+  _Hub(
+    key: 'hubSubtitle',
+    title: 'Subtitle / SRT',
+    sub: 'SRT ပြင် · အမြန် · ခွဲ',
+    icon: Icons.closed_caption_rounded,
+    color: Color(0xFF22D3EE),
+    direct: 'ST',
+  ),
+  _Hub(
+    key: 'hubVideo',
+    title: 'Video & Render',
+    sub: 'Index · Scene · Editor · Render',
+    icon: Icons.movie_filter_rounded,
+    color: Color(0xFFFF9F43),
+    codes: ['VI', 'SR', 'ED', 'RN'],
+  ),
 ];
 
-IconData _toolIcon(String code) => switch (code) {
+/// The standalone channels and utilities under "Tools & Channels" (each appears once; none is inside a hub).
+const _toolCodes = <String>['NS', 'NV', 'NW', 'MS', 'UP', 'BK', 'SS'];
+
+IconData _iconFor(String code) => switch (code) {
+      'GM' => Icons.auto_awesome_rounded,
+      'VR' => Icons.smart_display_rounded,
+      'RQ' => Icons.playlist_play_rounded,
       'DL' => Icons.video_library_rounded,
       'FU' => Icons.verified_user_rounded,
-      'VR' => Icons.smart_display_rounded,
+      'TT' => Icons.mic_rounded,
+      'DH' => Icons.self_improvement_rounded,
+      'DO' => Icons.phone_android_rounded,
+      'ST' => Icons.closed_caption_rounded,
+      'VI' => Icons.view_timeline_rounded,
       'SR' => Icons.grid_view_rounded,
-      'NW' => Icons.newspaper_rounded,
+      'ED' => Icons.movie_filter_rounded,
+      'RN' => Icons.rocket_launch_rounded,
+      'NS' => Icons.music_note_rounded,
       'NV' => Icons.movie_creation_rounded,
-      'BK' => Icons.cloud_sync_rounded,
-      'RQ' => Icons.playlist_play_rounded,
+      'NW' => Icons.newspaper_rounded,
+      'MS' => Icons.video_settings_rounded,
       'UP' => Icons.cloud_upload_rounded,
+      'BK' => Icons.cloud_sync_rounded,
+      'SS' => Icons.crop_portrait_rounded,
       _ => Icons.apps_rounded,
     };
 
@@ -112,10 +155,7 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = context.watch<ProjectStore>();
     final resume = store.resumeCandidate;
-    final mainCodes = _mainFeatures.map((f) => f.code).toSet();
-    final tools = _modules.where((m) => !mainCodes.contains(m.code) && m.code != 'DH').toList();
-    final steps = _mainFeatures.where((f) => f.code != 'RN').toList();
-    final render = _mainFeatures.firstWhere((f) => f.code == 'RN');
+    final tools = [for (final c in _toolCodes) _moduleFor(c)];
 
     return DfScaffold(
       body: SafeArea(
@@ -148,7 +188,7 @@ class HomeScreen extends StatelessWidget {
                   GridView.builder(
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
-                    itemCount: steps.length,
+                    itemCount: _hubs.length,
                     gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: 2,
                       mainAxisSpacing: 12,
@@ -156,45 +196,25 @@ class HomeScreen extends StatelessWidget {
                       mainAxisExtent: 128,
                     ),
                     itemBuilder: (_, i) {
-                      final f = steps[i];
-                      final m = _moduleFor(f.code);
+                      final h = _hubs[i];
                       return Reveal(
                         index: i + 2,
                         child: _StudioTile(
-                          title: m.title,
-                          sub: m.sub,
-                          icon: f.icon,
-                          color: f.color,
-                          onTap: () => _openModule(context, m, onOpenWorkflow, onOpenLibrary),
+                          key: Key(h.key),
+                          title: h.title,
+                          sub: h.sub,
+                          icon: h.icon,
+                          color: h.color,
+                          onTap: () => h.direct != null
+                              ? _openModule(context, _moduleFor(h.direct!), onOpenWorkflow, onOpenLibrary)
+                              : _openHubSheet(context, h, onOpenWorkflow, onOpenLibrary),
                         ),
                       );
                     },
                   ),
-                  const SizedBox(height: 12),
+                  const SectionTitle('Tools & Channels'),
                   Reveal(
                     index: 6,
-                    child: _WideTile(
-                      title: _moduleFor(render.code).title,
-                      sub: _moduleFor(render.code).sub,
-                      icon: render.icon,
-                      color: render.color,
-                      onTap: () => _openModule(context, _moduleFor(render.code), onOpenWorkflow, onOpenLibrary),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Reveal(
-                    index: 7,
-                    child: _WideTile(
-                      title: _moduleFor('DH').title,
-                      sub: _moduleFor('DH').sub,
-                      icon: Icons.self_improvement_rounded,
-                      color: _moduleFor('DH').color,
-                      onTap: () => _openModule(context, _moduleFor('DH'), onOpenWorkflow, onOpenLibrary),
-                    ),
-                  ),
-                  const SectionTitle('Tools'),
-                  Reveal(
-                    index: 8,
                     child: Wrap(
                       spacing: 8,
                       runSpacing: 8,
@@ -202,7 +222,7 @@ class HomeScreen extends StatelessWidget {
                         for (final m in tools)
                           _ToolChip(
                             title: m.title,
-                            icon: _toolIcon(m.code),
+                            icon: _iconFor(m.code),
                             color: m.color,
                             onTap: () => _openModule(context, m, onOpenWorkflow, onOpenLibrary),
                           ),
@@ -275,7 +295,7 @@ class _Header extends StatelessWidget {
 
 /// A big glass tile for one step of the studio.
 class _StudioTile extends StatelessWidget {
-  const _StudioTile({required this.title, required this.sub, required this.icon, required this.color, required this.onTap});
+  const _StudioTile({super.key, required this.title, required this.sub, required this.icon, required this.color, required this.onTap});
 
   final String title;
   final String sub;
@@ -327,53 +347,6 @@ class _StudioTile extends StatelessWidget {
                 ],
               ),
             ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Full-width glass tile (the last step, Render).
-class _WideTile extends StatelessWidget {
-  const _WideTile({required this.title, required this.sub, required this.icon, required this.color, required this.onTap});
-
-  final String title;
-  final String sub;
-  final IconData icon;
-  final Color color;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Pressable(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(22),
-          gradient: LinearGradient(
-            begin: Alignment.centerLeft,
-            end: Alignment.centerRight,
-            colors: [color.withValues(alpha: 0.30), color.withValues(alpha: 0.06)],
-          ),
-          border: Border.all(color: color.withValues(alpha: 0.45)),
-          boxShadow: [BoxShadow(color: color.withValues(alpha: 0.18), blurRadius: 18, offset: const Offset(0, 8))],
-        ),
-        child: Row(
-          children: [
-            GlowChip(icon: icon, color: color, size: 46),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                  Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: DfColors.muted)),
-                ],
-              ),
-            ),
-            const Icon(Icons.arrow_forward_rounded, color: Colors.white70),
           ],
         ),
       ),
@@ -532,6 +505,96 @@ class _ResumeCard extends StatelessWidget {
           const SizedBox(height: 12),
           GradientButton(label: 'ဆက်လုပ်မယ်', icon: Icons.play_arrow_rounded, onPressed: onResume),
         ],
+      ),
+    );
+  }
+}
+
+/// The sheet of one category card. A row closes the sheet, then opens its module; the modules that need a project show the
+/// "create a project first" message themselves (see [_openModule]), the others open straight away.
+void _openHubSheet(BuildContext context, _Hub hub, VoidCallback onOpenWorkflow, VoidCallback onOpenLibrary) {
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: DfColors.surface,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+    builder: (sheetContext) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(children: [
+              GlowChip(icon: hub.icon, color: hub.color, size: 38),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(hub.title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                  Text(hub.sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: DfColors.muted)),
+                ]),
+              ),
+            ]),
+            const SizedBox(height: 12),
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final code in hub.codes)
+                      _SheetRow(
+                        module: _moduleFor(code),
+                        icon: _iconFor(code),
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          _openModule(context, _moduleFor(code), onOpenWorkflow, onOpenLibrary);
+                        },
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _SheetRow extends StatelessWidget {
+  const _SheetRow({required this.module, required this.icon, required this.onTap});
+
+  final _Module module;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Pressable(
+        onTap: onTap,
+        radius: 16,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            gradient: DfGradients.glass,
+            color: DfColors.raise.withValues(alpha: 0.5),
+            border: Border.all(color: DfColors.glassEdge),
+          ),
+          child: Row(children: [
+            GlowChip(icon: icon, color: module.color, size: 38),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(module.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700)),
+                Text(module.sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: DfColors.muted)),
+              ]),
+            ),
+            const Icon(Icons.chevron_right_rounded, color: Colors.white54),
+          ]),
+        ),
       ),
     );
   }
