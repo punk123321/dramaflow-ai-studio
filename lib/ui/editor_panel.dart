@@ -33,6 +33,7 @@ import '../data/project.dart';
 import '../data/segment_repo.dart';
 import '../platform/audio_channel.dart';
 import '../state/project_store.dart';
+import 'quick_voice_sheet.dart';
 import 'subtitle_studio_screen.dart';
 import 'te_dialogs.dart';
 import 'te_fullscreen.dart';
@@ -928,6 +929,17 @@ class _EditorPanelState extends State<EditorPanel> {
     await _set(_tl.copyWith(voices: placeVoicesInSequence(items)), msg: 'အသံ ${items.length} ခု အစဉ်လိုက် ထည့်ပြီး');
   }
 
+  /// Quick TTS / Mic / file: one clip, put on the timeline where the playhead is. The full script workflow stays in the Audio step.
+  Future<void> _quickVoice() async {
+    await _stopPlayback();
+    if (!mounted) return;
+    final r = await showQuickVoiceSheet(context, initialText: _currentSubtitle ?? '');
+    if (r == null || !mounted) return;
+    final at = _posMs < 0 ? 0 : _posMs;
+    final v = VoiceItem(source: r.source, label: r.label, durationMs: r.durationMs, offsetMs: at);
+    await _set(_tl.copyWith(voices: [..._tl.voices, v]), msg: 'အသံ ထည့်ပြီး (${_t(at)} မှာ စမယ်)');
+  }
+
   Future<double?> _askSeconds(String title, double initial) async {
     final c = TextEditingController(text: initial.toString());
     final r = await showDialog<double>(
@@ -1109,7 +1121,10 @@ class _EditorPanelState extends State<EditorPanel> {
         for (var i = 0; i < _tl.pieces.length; i++) _pieceRow(i),
         const SizedBox(height: 12),
         _title('၂။ အသံ (narration) · ${_tl.voices.length} ခု'),
-        OutlinedButton(onPressed: _voicesFromStage3, child: const Text('အဆင့် ၃ က အသံတွေ အစဉ်လိုက်ထည့်')),
+        Wrap(spacing: 8, children: [
+          OutlinedButton(onPressed: _voicesFromStage3, child: const Text('အဆင့် ၃ က အသံတွေ အစဉ်လိုက်ထည့်')),
+          OutlinedButton(onPressed: _quickVoice, child: const Text('Quick TTS / Mic')),
+        ]),
         if (_tl.pieces.isNotEmpty && _tl.voices.isNotEmpty)
           Wrap(spacing: 8, children: [
             FilledButton.tonal(onPressed: _fitToVoices, child: const Text('ဗီဒီယိုကို အသံအတိုင်း ညှိ')),
@@ -2194,6 +2209,7 @@ class _EditorPanelState extends State<EditorPanel> {
         children: [
           Wrap(spacing: 8, runSpacing: 8, children: [
             _concatChipBtn('Stage 3 Voice', Icons.record_voice_over_rounded, _voicesFromStage3),
+            _concatChipBtn('Quick TTS / Mic', Icons.mic_rounded, _quickVoice),
             _concatChipBtn('Music', Icons.music_note_rounded, _pickMusic),
             _concatChipBtn('Sound FX', Icons.audiotrack_rounded, () => _addViaDialog(TransformTool.soundDesign)),
             if (_tl.pieces.isNotEmpty && _tl.voices.isNotEmpty)
