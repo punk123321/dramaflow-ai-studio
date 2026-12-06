@@ -110,7 +110,7 @@ void main() {
     expect(find.text('ဒီအသံကို သုံးမယ်'), findsNothing);
   });
 
-  testWidgets('mic toggles and the file picker returns an imported clip', (t) async {
+  testWidgets('mic: stopping the recording uses it at once', (t) async {
     QuickVoiceResult? got;
     await open(t, onResult: (r) => got = r);
     await t.tap(find.byKey(const Key('quickVoiceMic')));
@@ -120,12 +120,24 @@ void main() {
     await t.tap(find.byKey(const Key('quickVoiceMic')));
     await t.pumpAndSettle();
     expect(recording, isFalse);
-    expect(find.text('ဒီအသံကို သုံးမယ်'), findsOneWidget);
+    expect(find.byType(QuickVoiceSheet), findsNothing);
+    expect(got!.kind, QuickVoiceKind.mic);
+    expect(got!.source, '/audio/mic1.m4a');
+    expect(got!.label, 'Mic');
+    expect(got!.durationMs, 3000);
+    // A used clip is kept.
+    expect(names(), isNot(contains('deleteFile')));
+  });
 
+  testWidgets('file picker gives a preview, then an imported clip; a replaced clip of the app is removed', (t) async {
+    QuickVoiceResult? got;
+    await open(t, initialText: 'hi', onResult: (r) => got = r);
+    await t.tap(find.byKey(const Key('quickVoiceSpeak')));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('quickVoiceFile')));
     await t.pumpAndSettle();
-    // The mic clip was replaced, so the app's own file is removed; the picked file is the person's and is kept.
-    expect(calls.where((c) => c.method == 'deleteFile').map((c) => (c.arguments as Map)['path']), ['/audio/mic1.m4a']);
+    expect(calls.where((c) => c.method == 'deleteFile').map((c) => (c.arguments as Map)['path']), ['/audio/tts1.wav']);
+    expect(find.text('ဒီအသံကို သုံးမယ်'), findsOneWidget);
     await t.tap(find.byKey(const Key('quickVoiceUse')));
     await t.pumpAndSettle();
     expect(got!.kind, QuickVoiceKind.imported);

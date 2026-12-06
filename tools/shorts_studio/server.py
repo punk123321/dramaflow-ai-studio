@@ -16,8 +16,23 @@ app = FastAPI(title="Shorts Studio AI Backend v3")
 WORK_DIR = "/content/shorts_jobs"
 os.makedirs(WORK_DIR, exist_ok=True)
 
-print("Loading Whisper model on GPU...")
-whisper_model = WhisperModel("medium", device="cuda", compute_type="float16")
+# Whisper is loaded the first time a job needs subtitles (not at start-up), so the server starts fast and shares the GPU
+# politely with the other servers in the all-in-one notebook. GPU if there is one, else CPU (int8, smaller model).
+_whisper = None
+
+
+def get_whisper():
+    global _whisper
+    if _whisper is None:
+        try:
+            import ctranslate2
+            on_gpu = ctranslate2.get_cuda_device_count() > 0
+        except Exception:
+            on_gpu = False
+        size = os.environ.get("SHORTS_WHISPER") or ("medium" if on_gpu else "small")
+        print(f"Loading Whisper '{size}' on {'GPU' if on_gpu else 'CPU'}...")
+        _whisper = WhisperModel(size, device="cuda" if on_gpu else "cpu", compute_type="float16" if on_gpu else "int8")
+    return _whisper
 
 jobs = {}
 
@@ -233,7 +248,7 @@ def generate_ass_subtitles(audio_video_path: str, ass_path: str, lang_mode: str)
     subprocess.run(["ffmpeg", "-y", "-i", audio_video_path, "-ar", "16000", "-ac", "1", "-f", "wav", wav_path], check=True)
     with wave.open(wav_path, "rb") as wf:
         audio_np = np.frombuffer(wf.readframes(wf.getnframes()), dtype=np.int16).astype(np.float32) / 32768.0
-    segments, _ = whisper_model.transcribe(audio_np, language=whisper_lang, vad_filter=True)
+    segments, _ = get_whisper().transcribe(audio_np, language=whisper_lang, vad_filter=True)
 
     translator = GoogleTranslator(source='en', target='my') if lang_mode == "en_to_my" else None
     font_name = "Noto Sans Myanmar" if lang_mode in ["my", "en_to_my"] else "Arial"
@@ -318,7 +333,12 @@ def run_pipeline(job_id: str, req: ShortRequest):
 
 @app.get("/health")
 def health_check():
-    return {"status": "online", "gpu": "cuda"}
+    try:
+        import ctranslate2
+        gpu = "cuda" if ctranslate2.get_cuda_device_count() > 0 else "cpu"
+    except Exception:
+        gpu = "cpu"
+    return {"status": "online", "gpu": gpu}
 
 @app.post("/find-highlights")
 def find_highlights(req: HighlightRequest):

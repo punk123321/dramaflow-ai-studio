@@ -1180,3 +1180,50 @@ User attached the zip and asked to integrate `ShortsStudioScreen` and its servic
 | `lib/platform/local_shorts_service.dart`: Quick Local = the phone's own Media3 renderer; YouTube title / channel for the preview card via YouTube's public oEmbed | compiled by CI only | **No** |
 | `tools/shorts_studio/`: the zip's Colab server (`server.py`, `colab_runner.py`) + README | `py_compile` only | **No** |
 Honest limits: **Quick Local no longer downloads from YouTube on the phone** (that needed youtube_explode_dart + ffmpeg_kit); it asks for a video already on the phone and cuts the 9:16 Short from it — the pasted link is only used for the title / hashtags. The Colab server (AI highlight, face / action track, Whisper subtitles) was never run against a real Colab; nothing here was run on a phone. The preview card shows no duration (oEmbed has none). Not merged into main.
+
+## TE-95: all backends in one Colab notebook (2026-12-05)
+User: "Backend file ပေးပါ အကုန်လုံးအတွက်". `tools/dramaflow_dhamma_all_in_one_colab.ipynb` already ran DramaFlow (8000) + News (8001) + Dhamma Studio Hub (7860); now it also runs **Shorts Studio** (8002, 4th tunnel / URL; Cell 5g installs, a `%%writefile shorts_server.py` cell, `START_SHORTS` switch in the Launcher). Built by `tools/build_all_in_one_notebook.py` (`--check` says same).
+| Part | Check | Phone-tested |
+|---|---|---|
+| `tools/shorts_studio/server.py`: Whisper loads on first subtitle job, CPU fallback, `/health` gpu field | `py_compile` only | **No** |
+| Notebook: all code cells parse; the Launcher compiles | syntax only | **No** |
+Honest limits: nothing was run on a real Colab (no network here); the Shorts server has no token; Whisper on one GPU for Dhamma and Shorts at once can run out of memory; Dhamma (Offline) and Quick Local Shorts need no backend. Not merged into main.
+
+## TE-96: one Colab address, entered once in Settings (2026-12-05)
+User: "Url ကို တခုတည်း ဖြစ်အောင်လုပ်လို့မရဘူးလား" and "API key နဲ့ url တွေကို setting ထဲက တနေရာထဲမှာပဲ ထည့်စရာလိုအောင်လုပ်ပေး".
+| Part | Check | Phone-tested |
+|---|---|---|
+| `tools/gateway/gateway.py` (standard library only): ONE tunnel → port 8080 → `/news/*` News (prefix removed), `/shorts/*` Shorts (prefix removed), `/`, `/api/*`, `/assets/*` Dhamma, everything else DramaFlow; headers / bodies pass through, replies are streamed, a stopped server gives a 502 message | `tools/gateway/test_gateway.py` (3 pytest tests: routing, real round trip through the gateway to fake servers incl. chunked reply and a 3 MB body, 502) — run here, pass | **No** (never run on Colab) |
+| Notebook Launcher: starts the 4 servers on local ports + the gateway, opens ONE tunnel, prints ONE `URL#TOKEN`; News uses the same token; the address for `/dhamma/url` is the same one | `build_all_in_one_notebook.py --check` same; all cells + Launcher parse | **No** |
+| Settings → "Colab Backend": one box for `URL#TOKEN`; save fills the Recap slot, the News Video slot (`<base>/news`, other News settings kept), the Shorts address (`<base>/shorts`) and the Dhamma address (`<base>`); "စစ်ကြည့်မယ်" asks the four `health` pages and shows ✓ / ✗ per server | `backend_link_test.dart`, `settings_screen_test.dart` (CI) | **No** |
+| Settings → stock-footage keys (Pexels / Pixabay / Unsplash) next to the Gemini and AssemblyAI keys, so every API key is in Settings | analyzer + CI | **No** |
+| Dhamma Studio Hub asked the News slot for the Dhamma address; now it asks the Recap slot (the News slot now has `/news` in it) | analyzer + CI | **No** |
+Honest limits: nothing was run on a real Colab or phone; the other screens that still show their own address / key boxes (Audio step, News Video, Shorts "Setup GPU", Dhamma) are unchanged and read / write the same stored values; `Shorts` has no token; an old setup with separate tunnels still works if its addresses are typed into those boxes. Not merged into main.
+
+## TE-97: Dhamma Hub + Dhamma Offline merged into one entry (2026-12-05)
+User: "Dhamma hub နဲ့ Dhamma offline ကိုတခုတည်း ပေါင်းလိုက်လို့မရဘူးလား".
+| Part | Check | Phone-tested |
+|---|---|---|
+| Home → Voice card lists ONE "Dhamma Studio" (the native v14 screen: Offline on the phone, Online with Colab). The old "Dhamma Studio Hub" and "Dhamma (Offline)" rows are gone from Home (module codes DH / DO kept in the file) | `home_screen_test.dart` | **No** |
+| In the native screen, the 5 buttons that said "not in the app yet" (Video Cover, Multi-Image Slideshow, font upload, Intro, Outro) now open the full Hub web page of the same server (same saved address) when Online is connected, else say to connect first | analyzer + CI (the screen itself has no widget test) | **No** |
+Honest limits: the Hub web page is a separate page — what was set in the native screen is not carried into it; the Hub page is still a WebView of the server, so its own features (Multi-Shorts, profiles, Telegram) are reached only through those five buttons; nothing phone-tested. Not merged into main.
+
+## TE-98: Recap to Recap — standalone Online / Offline module (2026-12-06)
+User attached `dramaflow_recap_to_recap_v2.zip`: link or MP4 → commentary scenes → editable → final MP4, all inside one screen (Home → Recap card → "Recap to Recap").
+| Part | Check | Phone-tested |
+|---|---|---|
+| Scene model, `m:ss` / `h:mm:ss` timestamps, Gemini copy-paste prompt, tolerant JSON reader (fences, text around, bad JSON → readable error), draft save/load, scene checks, motion presets | `recap_to_recap_test.dart` | **No** |
+| Scene plan → render job of the app's existing Media3 engine (pieces, zoom in/out, narration lanes, own subtitle times, lower-third blur as a censor box, gentle colour look, 16:9 / 9:16 crop, BGM) | `recap_to_recap_test.dart` (job map only; the native render itself is not run on CI) | **No** |
+| Online: `/api/recap-to-recap/analyze`, `/render`, `/status/{id}`, `/download/{id}` with `ngrok-skip-browser-warning: true`; polling, server error text, cancel | `recap_to_recap_test.dart` against a fake local HTTP server | **No** (the real Colab server was never run) |
+| Offline: phone TTS per scene → job → render events → cleanup of the voice files; failure paths | `recap_to_recap_test.dart` with fake speak / start / events | **No** |
+| Offline YouTube download (youtube_explode_dart, ≤1080p picture-only MP4, or a muxed stream with sound up to ~720p when "keep original sound" is on; captions into the notes) | compiles on CI; no test (needs the internet) | **No** — the library API is only checked by the compiler |
+| Screen: Online/Offline switch, 16:9 / 9:16 toggle, style chips, language, Auto Hook, polish switches, editable scene cards (edit, times, motion, reorder, delete, add), draft auto-save, render progress, output preview + save | `recap_to_recap_screen_test.dart` (no render / video player in tests) | **No** |
+| Home: "Recap to Recap" row inside the Recap card | `home_screen_test.dart` | **No** |
+Decisions / honest limits:
+- **Mirror Framing is not implemented in the app**: the app sends `framing_mode: "none"` and `mirror_frame: false` on every scene and ignores any mirror value the server returns. `tools/recap_to_recap/recap_backend.py` is the person's own file, kept unchanged (it still contains its flip option; the app never switches it on). Flipping + zoom + colour change on someone else's video mainly helps it slip past reused-content detection; it adds nothing for the viewer. The zoom motions, lower-third blur and colour look are kept as normal polish; the screen carries a short fair-use note.
+- Rendering reuses the existing RenderEngine (Media3). A new native handler `renderRecapToRecap` was NOT written: it would only duplicate what the engine already does.
+- "Auto BGM Ducking" is a fixed lower music level when narration exists (0.12 vs 0.28), not a live sidechain; BGM can be added in Offline mode only.
+- Original sound: a picture-only download has none; a muxed stream (≤720p) keeps it at 18 %. Server mode (Online) renders with the server's own audio chain (edge-tts voices), so the phone's TTS is not used there.
+- A scene is made longer when its narration is longer (never past the end of the video); scenes under 0.5 s or past the end are skipped and reported.
+- One address: the gateway routes `/r2r/...` -> port 8003 (prefix removed; `test_gateway.py` passes locally), the all-in-one notebook gets Cell 5h + a Recap to Recap cell (the user's `recap_backend.py`, byte-for-byte) + `START_R2R` in the Launcher, `BackendLink.r2rUrl` = base + `/r2r`, and the screen fills its Backend URL from the saved one address (an address ending in `/r2r` follows the newest one; a hand-typed one is kept). The notebook and the server have never been run on a real Colab. The Settings status line still counts four servers (Recap to Recap is not in it).
+- Download from YouTube is for the person's own use of videos they may use; nothing here edits or replaces the original file. Not merged into main.

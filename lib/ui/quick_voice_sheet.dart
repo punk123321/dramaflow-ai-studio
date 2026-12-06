@@ -185,7 +185,8 @@ class _QuickVoiceSheetState extends State<QuickVoiceSheet> {
         }
         setState(() => _recording = false);
         _setClip(f, QuickVoiceKind.mic);
-        _say('အသံသွင်းပြီး (${formatTime(f.durationMs)})');
+        // "■ ရပ်ပြီး သုံးမယ်": stopping the recording uses it at once.
+        await _use();
       } catch (e) {
         if (mounted) setState(() => _recording = false);
         _say(_explain(e), error: true);
