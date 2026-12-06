@@ -49,14 +49,14 @@ const _json = '{"video_title":"T","scenes":['
     '{"source_start":10,"source_end":18,"commentator_text":"Beta","motion_type":"action_zoom_out"},'
     '{"source_start":30,"source_end":36,"commentator_text":"Gamma","motion_type":"none"}]}';
 
-Future<(_MemDocs, _FakeService)> _pump(WidgetTester t, {String? saved}) async {
+Future<(_MemDocs, _FakeService)> _pump(WidgetTester t, {String? saved, String linked = ''}) async {
   t.view.physicalSize = const Size(900, 6000);
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
   final docs = _MemDocs();
   if (saved != null) docs.m['-1/recap_to_recap_draft'] = saved;
   final svc = _FakeService();
-  await t.pumpWidget(MaterialApp(home: RecapToRecapScreen(docs: docs, service: svc, loadGeminiKey: () async => 'GKEY')));
+  await t.pumpWidget(MaterialApp(home: RecapToRecapScreen(docs: docs, service: svc, loadGeminiKey: () async => 'GKEY', loadBackendUrl: () async => linked)));
   await t.pump();
   await t.pump();
   return (docs, svc);
@@ -169,6 +169,21 @@ void main() {
     expect(d.blurLowerThird, isTrue);
     expect(d.enhanceColor, isTrue);
     expect(d.vertical, isTrue);
+  });
+
+  testWidgets('the Backend URL follows the one Colab address saved in Settings', (t) async {
+    // Nothing typed yet: filled from the one address.
+    await _pump(t, linked: 'https://new.trycloudflare.com/r2r');
+    expect(t.widget<TextField>(find.byKey(const Key('r2r-backend'))).controller!.text, 'https://new.trycloudflare.com/r2r');
+  });
+
+  testWidgets('an old address that came from the one address is replaced, a hand-typed one is kept', (t) async {
+    final old = const RecapDraft(backendUrl: 'https://old.trycloudflare.com/r2r').encode();
+    await _pump(t, saved: old, linked: 'https://new.trycloudflare.com/r2r');
+    expect(t.widget<TextField>(find.byKey(const Key('r2r-backend'))).controller!.text, 'https://new.trycloudflare.com/r2r');
+    final mine = const RecapDraft(backendUrl: 'https://mine.example.com').encode();
+    await _pump(t, saved: mine, linked: 'https://new.trycloudflare.com/r2r');
+    expect(t.widget<TextField>(find.byKey(const Key('r2r-backend'))).controller!.text, 'https://mine.example.com');
   });
 
   testWidgets('a saved draft comes back', (t) async {

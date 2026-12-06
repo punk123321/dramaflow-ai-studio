@@ -18,6 +18,11 @@ def test_route():
     assert gateway.route("/news") == ("news", "/")
     assert gateway.route("/newsletter") == ("df", "/newsletter")
     assert gateway.route("/shorts/status/ab") == ("shorts", "/status/ab")
+    assert gateway.route("/r2r/api/recap-to-recap/status/j1") == ("r2r", "/api/recap-to-recap/status/j1")
+    assert gateway.route("/r2r/health") == ("r2r", "/health")
+    assert gateway.route("/r2rx") == ("df", "/r2rx")
+    # without the prefix the same path still belongs to Dhamma (/api/...), so the app must use the /r2r address
+    assert gateway.route("/api/recap-to-recap/status/j1")[0] == "dhamma"
     assert gateway.route("/") == ("dhamma", "/")
     assert gateway.route("/api/health") == ("dhamma", "/api/health")
     assert gateway.route("/assets/bg_1.jpg") == ("dhamma", "/assets/bg_1.jpg")
@@ -57,7 +62,7 @@ def _fake(name):
 
 
 def test_round_trip():
-    fakes = {n: _fake(n) for n in ("df", "news", "shorts", "dhamma")}
+    fakes = {n: _fake(n) for n in ("df", "news", "shorts", "r2r", "dhamma")}
     ports = {n: s.server_address[1] for n, s in fakes.items()}
     ports["news"] = ports["news"]
     gw = gateway.make_server(0, ports)
@@ -79,6 +84,9 @@ def test_round_trip():
     assert st == 201 and j["server"] == "news" and j["path"] == "/jobs?x=1" and j["token"] == "T" and j["body"] == '{"a":1}'
     st, data = call("GET", "/shorts/health")
     assert json.loads(data) == {"server": "shorts", "method": "GET", "path": "/health", "token": None, "body": ""}
+    st, data = call("POST", "/r2r/api/recap-to-recap/render", body=b"{}", headers={"ngrok-skip-browser-warning": "true"})
+    j = json.loads(data)
+    assert j["server"] == "r2r" and j["path"] == "/api/recap-to-recap/render"
     st, data = call("GET", "/api/exports")
     assert json.loads(data)["server"] == "dhamma" and json.loads(data)["path"] == "/api/exports"
     st, data = call("DELETE", "/api/exports/a%20b.mp4")
@@ -96,7 +104,7 @@ def test_round_trip():
 
 
 def test_server_down_is_a_502():
-    gw = gateway.make_server(0, {"df": 1, "news": 1, "shorts": 1, "dhamma": 1})
+    gw = gateway.make_server(0, {"df": 1, "news": 1, "shorts": 1, "r2r": 1, "dhamma": 1})
     threading.Thread(target=gw.serve_forever, daemon=True).start()
     c = http.client.HTTPConnection("127.0.0.1", gw.server_address[1], timeout=5)
     c.request("GET", "/shorts/health")

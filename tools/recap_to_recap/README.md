@@ -7,6 +7,8 @@ The **Recap to Recap** tile (Recap card on Home) has two modes. **Offline** need
 3. Run `!python colab_runner.py` and copy the printed `https://xxxx.trycloudflare.com` address.
 4. In the app: Recap to Recap → **Online** → paste it into *Backend URL* (the chip turns *online*).
 
+**One address (recommended):** `tools/dramaflow_dhamma_all_in_one_colab.ipynb` now runs this server too (Cell 5h + the Recap to Recap cell + the Launcher, port 8003, `START_R2R`). The gateway sends `/r2r/...` to it with the prefix removed, so the app's one saved address (Settings → Colab Backend) is enough: Recap to Recap fills its Backend URL itself (`…/r2r`). Nothing else to paste.
+
 Endpoints: `GET /health`, `POST /api/recap-to-recap/analyze`, `POST /api/recap-to-recap/render`,
 `GET /api/recap-to-recap/status/{job_id}`, `GET /api/recap-to-recap/download/{job_id}`.
 The app sends `ngrok-skip-browser-warning: true`, so an ngrok address works too.

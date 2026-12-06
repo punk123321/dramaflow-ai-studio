@@ -26,12 +26,14 @@ void main() {
       expect(l.recapUrl, 'https://abc-def.trycloudflare.com');
       expect(l.newsUrl, 'https://abc-def.trycloudflare.com/news');
       expect(l.shortsUrl, 'https://abc-def.trycloudflare.com/shorts');
+      expect(l.r2rUrl, 'https://abc-def.trycloudflare.com/r2r');
       expect(l.dhammaUrl, 'https://abc-def.trycloudflare.com');
     });
 
     test('a /news or /shorts tail is cut off', () {
       expect(parseBackendLink('https://x.trycloudflare.com/news#T')!.base, 'https://x.trycloudflare.com');
       expect(parseBackendLink('https://x.trycloudflare.com/shorts#T')!.base, 'https://x.trycloudflare.com');
+      expect(parseBackendLink('https://x.trycloudflare.com/r2r#T')!.base, 'https://x.trycloudflare.com');
     });
 
     test('no token or no address gives null', () {

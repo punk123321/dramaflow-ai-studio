@@ -4,6 +4,7 @@ Cloudflare gives ONE tunnel address; this small gateway listens on one local por
 
     /news/...    -> AI News Studio   (port 8001, the /news prefix is removed)
     /shorts/...  -> Shorts Studio    (port 8002, the /shorts prefix is removed)
+    /r2r/...     -> Recap to Recap   (port 8003, the /r2r prefix is removed: /r2r/api/recap-to-recap/... -> /api/recap-to-recap/...)
     /  /api/...  /assets/...  -> Dhamma Studio Hub (port 7860)
     everything else (/health, /recap, /studio, /tts, ...) -> DramaFlow backend (port 8000)
 
@@ -17,13 +18,13 @@ import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-PORTS = {"df": 8000, "news": 8001, "shorts": 8002, "dhamma": 7860}
+PORTS = {"df": 8000, "news": 8001, "shorts": 8002, "r2r": 8003, "dhamma": 7860}
 HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailers", "transfer-encoding", "upgrade", "host"}
 
 
 def route(path):
     """(server name, path for that server) for a request path (query string not included)."""
-    for name in ("news", "shorts"):
+    for name in ("news", "shorts", "r2r"):
         prefix = "/" + name
         if path == prefix or path.startswith(prefix + "/"):
             return name, path[len(prefix):] or "/"

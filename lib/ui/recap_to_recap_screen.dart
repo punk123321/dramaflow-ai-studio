@@ -9,6 +9,7 @@ import 'package:video_player/video_player.dart';
 import '../core/recap_to_recap.dart';
 import '../core/timeline.dart';
 import '../data/ai_settings_repo.dart';
+import '../data/backend_link_repo.dart';
 import '../data/handoff_repo.dart';
 import '../platform/audio_channel.dart';
 import '../platform/offline_recap_renderer.dart';
@@ -20,7 +21,7 @@ import '../platform/video_import.dart';
 /// Recap to Recap, start to finish in one screen: a YouTube video (or an MP4 on the phone) -> a new recap plan with commentary
 /// -> editable scenes -> the finished MP4. Online = the person's own Colab server; Offline = everything on the phone.
 class RecapToRecapScreen extends StatefulWidget {
-  const RecapToRecapScreen({super.key, this.service, this.downloader, this.renderer, this.docs, this.loadGeminiKey});
+  const RecapToRecapScreen({super.key, this.service, this.downloader, this.renderer, this.docs, this.loadGeminiKey, this.loadBackendUrl});
 
   final RecapToRecapService? service;
   final OfflineYouTubeDownloader? downloader;
@@ -29,6 +30,9 @@ class RecapToRecapScreen extends StatefulWidget {
 
   /// Where the Gemini key comes from (Settings). Replaceable in tests.
   final Future<String> Function()? loadGeminiKey;
+
+  /// The Recap to Recap address made from the ONE Colab address saved in Settings (`…/r2r`); empty when none. Replaceable in tests.
+  final Future<String> Function()? loadBackendUrl;
 
   @override
   State<RecapToRecapScreen> createState() => _RecapToRecapScreenState();
@@ -111,8 +115,14 @@ class _RecapToRecapScreenState extends State<RecapToRecapScreen> {
     try {
       key = (await (widget.loadGeminiKey?.call() ?? AiSettingsRepo().load().then((g) => g.apiKey))).trim();
     } catch (_) {}
+    var linked = '';
+    try {
+      linked = await (widget.loadBackendUrl?.call() ?? BackendLinkRepo().load().then((l) => l?.r2rUrl ?? ''));
+    } catch (_) {}
     if (!mounted) return;
-    final d = RecapDraft.decode(raw);
+    var d = RecapDraft.decode(raw);
+    // The one Colab address changes every run: an address that came from it (empty, or ending in /r2r) follows the saved one.
+    if (linked.isNotEmpty && (d.backendUrl.trim().isEmpty || d.backendUrl.trim().endsWith('/r2r'))) d = d.copyWith(backendUrl: linked);
     setState(() {
       _d = d;
       _geminiKey = key;
@@ -625,7 +635,7 @@ class _RecapToRecapScreenState extends State<RecapToRecapScreen> {
             keyboardType: TextInputType.url,
             onChanged: (v) => _change(_d.copyWith(backendUrl: v)),
             decoration: InputDecoration(
-              hintText: 'Backend URL (https://xxxx.trycloudflare.com)',
+              hintText: 'Backend URL (Settings ထဲက တစ်ခုတည်း URL ဆိုရင် အလိုလို ပြည့်မယ်)',
               suffixIcon: IconButton(icon: const Icon(Icons.wifi_tethering_rounded, size: 20), tooltip: 'စစ်ကြည့်', onPressed: _busy ? null : _checkBackend),
             ),
           ),
