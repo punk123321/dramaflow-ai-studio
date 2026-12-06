@@ -1207,3 +1207,23 @@ User: "Dhamma hub နဲ့ Dhamma offline ကိုတခုတည်း ပေ
 | Home → Voice card lists ONE "Dhamma Studio" (the native v14 screen: Offline on the phone, Online with Colab). The old "Dhamma Studio Hub" and "Dhamma (Offline)" rows are gone from Home (module codes DH / DO kept in the file) | `home_screen_test.dart` | **No** |
 | In the native screen, the 5 buttons that said "not in the app yet" (Video Cover, Multi-Image Slideshow, font upload, Intro, Outro) now open the full Hub web page of the same server (same saved address) when Online is connected, else say to connect first | analyzer + CI (the screen itself has no widget test) | **No** |
 Honest limits: the Hub web page is a separate page — what was set in the native screen is not carried into it; the Hub page is still a WebView of the server, so its own features (Multi-Shorts, profiles, Telegram) are reached only through those five buttons; nothing phone-tested. Not merged into main.
+
+## TE-98: Recap to Recap — standalone Online / Offline module (2026-12-06)
+User attached `dramaflow_recap_to_recap_v2.zip`: link or MP4 → commentary scenes → editable → final MP4, all inside one screen (Home → Recap card → "Recap to Recap").
+| Part | Check | Phone-tested |
+|---|---|---|
+| Scene model, `m:ss` / `h:mm:ss` timestamps, Gemini copy-paste prompt, tolerant JSON reader (fences, text around, bad JSON → readable error), draft save/load, scene checks, motion presets | `recap_to_recap_test.dart` | **No** |
+| Scene plan → render job of the app's existing Media3 engine (pieces, zoom in/out, narration lanes, own subtitle times, lower-third blur as a censor box, gentle colour look, 16:9 / 9:16 crop, BGM) | `recap_to_recap_test.dart` (job map only; the native render itself is not run on CI) | **No** |
+| Online: `/api/recap-to-recap/analyze`, `/render`, `/status/{id}`, `/download/{id}` with `ngrok-skip-browser-warning: true`; polling, server error text, cancel | `recap_to_recap_test.dart` against a fake local HTTP server | **No** (the real Colab server was never run) |
+| Offline: phone TTS per scene → job → render events → cleanup of the voice files; failure paths | `recap_to_recap_test.dart` with fake speak / start / events | **No** |
+| Offline YouTube download (youtube_explode_dart, ≤1080p picture-only MP4, or a muxed stream with sound up to ~720p when "keep original sound" is on; captions into the notes) | compiles on CI; no test (needs the internet) | **No** — the library API is only checked by the compiler |
+| Screen: Online/Offline switch, 16:9 / 9:16 toggle, style chips, language, Auto Hook, polish switches, editable scene cards (edit, times, motion, reorder, delete, add), draft auto-save, render progress, output preview + save | `recap_to_recap_screen_test.dart` (no render / video player in tests) | **No** |
+| Home: "Recap to Recap" row inside the Recap card | `home_screen_test.dart` | **No** |
+Decisions / honest limits:
+- **Mirror Framing is not implemented** (neither in the app nor in `tools/recap_to_recap/recap_backend.py`, where `hflip` was removed and `mirror_frame` is always false). Flipping + zoom + colour change on someone else's video mainly helps it slip past reused-content detection; it adds nothing for the viewer. The zoom motions, lower-third blur and colour look are kept as normal polish; the screen carries a short fair-use note.
+- Rendering reuses the existing RenderEngine (Media3). A new native handler `renderRecapToRecap` was NOT written: it would only duplicate what the engine already does.
+- "Auto BGM Ducking" is a fixed lower music level when narration exists (0.12 vs 0.28), not a live sidechain; BGM can be added in Offline mode only.
+- Original sound: a picture-only download has none; a muxed stream (≤720p) keeps it at 18 %. Server mode (Online) renders with the server's own audio chain (edge-tts voices), so the phone's TTS is not used there.
+- A scene is made longer when its narration is longer (never past the end of the video); scenes under 0.5 s or past the end are skipped and reported.
+- Not wired into the one-address gateway / all-in-one notebook; Online needs its own Backend URL (`tools/recap_to_recap/README.md`).
+- Download from YouTube is for the person's own use of videos they may use; nothing here edits or replaces the original file. Not merged into main.

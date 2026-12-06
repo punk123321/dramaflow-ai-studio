@@ -876,7 +876,7 @@ class _RecapToRecapScreenState extends State<RecapToRecapScreen> {
           itemCount: scenes.length,
           onReorder: (a, b) {
             if (b > a) b -= 1;
-            final l = [...scenes];
+            final l = [..._d.scenes];
             final u = [..._uids];
             l.insert(b, l.removeAt(a));
             u.insert(b, u.removeAt(a));
@@ -887,13 +887,17 @@ class _RecapToRecapScreenState extends State<RecapToRecapScreen> {
             index: i,
             scene: scenes[i],
             enabled: !_busy,
-            onChanged: (s) {
-              final l = [...scenes];
-              l[i] = s;
+            // Always from the current list: a change typed a moment ago must not be lost by a stale copy.
+            onChanged: (edit) {
+              final l = [..._d.scenes];
+              if (i >= l.length) return;
+              l[i] = edit(l[i]);
               _setScenes(l);
             },
             onDelete: () {
-              final l = [...scenes]..removeAt(i);
+              final l = [..._d.scenes];
+              if (i >= l.length) return;
+              l.removeAt(i);
               final u = [..._uids]..removeAt(i);
               _setScenes(l, uids: u);
             },
@@ -972,7 +976,7 @@ class _SceneCard extends StatefulWidget {
   final int index;
   final RecapScene scene;
   final bool enabled;
-  final ValueChanged<RecapScene> onChanged;
+  final void Function(RecapScene Function(RecapScene)) onChanged;
   final VoidCallback onDelete;
 
   @override
@@ -1033,13 +1037,13 @@ class _SceneCardState extends State<_SceneCard> {
             maxLines: 6,
             style: const TextStyle(color: Colors.white, fontSize: 13),
             decoration: const InputDecoration(hintText: 'Commentator စာသား'),
-            onChanged: (v) => widget.onChanged(s.copyWith(text: v)),
+            onChanged: (v) => widget.onChanged((s) => s.copyWith(text: v)),
           ),
           const SizedBox(height: 8),
           Row(children: [
-            _time('r2r-start-$i', 'စ (m:ss)', _start, (t) => widget.onChanged(s.copyWith(sourceStart: t))),
+            _time('r2r-start-$i', 'စ (m:ss)', _start, (t) => widget.onChanged((s) => s.copyWith(sourceStart: t))),
             const SizedBox(width: 8),
-            _time('r2r-end-$i', 'ဆုံး (m:ss)', _end, (t) => widget.onChanged(s.copyWith(sourceEnd: t))),
+            _time('r2r-end-$i', 'ဆုံး (m:ss)', _end, (t) => widget.onChanged((s) => s.copyWith(sourceEnd: t))),
           ]),
           const SizedBox(height: 8),
           Wrap(spacing: 6, runSpacing: 2, children: [
@@ -1049,7 +1053,7 @@ class _SceneCardState extends State<_SceneCard> {
                 visualDensity: VisualDensity.compact,
                 label: Text(e.value, style: const TextStyle(fontSize: 11)),
                 selected: s.motion == e.key,
-                onSelected: widget.enabled ? (_) => widget.onChanged(s.copyWith(motion: e.key)) : null,
+                onSelected: widget.enabled ? (_) => widget.onChanged((s) => s.copyWith(motion: e.key)) : null,
               ),
           ]),
         ],
