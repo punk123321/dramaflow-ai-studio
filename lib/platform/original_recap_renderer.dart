@@ -153,7 +153,7 @@ class OriginalRecapRenderer {
       if (thumbnailTexts.isNotEmpty) {
         onProgress?.call(0.94, 'Thumbnail လုပ်နေတယ်…');
         // Frames from the hook, then the short clips, then the first scenes.
-        final frames = <int>[
+        final frames = <double>[
           for (final s in scenes.where((s) => s.isHook)) s.sourceStart,
           for (final s in shortScenes) s.sourceStart,
           for (final s in scenes) s.sourceStart,
