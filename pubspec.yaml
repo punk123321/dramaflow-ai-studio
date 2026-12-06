@@ -14,6 +14,7 @@ dependencies:
   provider: ^6.1.2
   sqflite: ^2.3.3
   video_player: ^2.9.2
+  youtube_explode_dart: ^2.3.0
   # Dhamma Studio Hub: shows the user's own Colab web app (file chooser + downloads handled natively).
   flutter_inappwebview: ^6.1.5
 

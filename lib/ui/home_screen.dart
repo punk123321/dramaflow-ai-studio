@@ -9,6 +9,7 @@ import '../state/project_store.dart';
 import 'dhamma_hub_screen.dart';
 import 'dhamma_offline_screen.dart';
 import 'shorts_studio_screen.dart';
+import 'recap_to_recap_screen.dart';
 import 'dialogs.dart';
 import 'fair_use_screen.dart';
 import 'subtitle_studio_screen.dart';
@@ -25,7 +26,7 @@ import 'recap_queue_screen.dart';
 import 'studio_screen.dart';
 import 'widgets.dart';
 
-enum _Action { none, newsVideo, stage, workflow, library, studio, fairUse, transformative, publish, backup, videoRecap, sceneRecap, news, recapQueue, mediaStudio, nursery, dhamma, dhammaOffline, shorts }
+enum _Action { none, newsVideo, stage, workflow, library, studio, fairUse, transformative, publish, backup, videoRecap, sceneRecap, news, recapQueue, mediaStudio, nursery, dhamma, dhammaOffline, shorts, recapToRecap }
 
 class _Module {
   const _Module(this.code, this.title, this.sub, this.color, this.phase, [this.action = _Action.none]);
@@ -49,6 +50,7 @@ const _modules = <_Module>[
   _Module('VR', 'Video Recap', 'ဗီဒီယိုကြည့်ပြီး script ရေး', Color(0xFFB36BFF), 13, _Action.videoRecap),
   _Module('SR', 'Scene Studio', 'Scene ခွဲ + ပုံစာရွက်', Color(0xFFFF7A59), 14, _Action.sceneRecap),
   _Module('RQ', 'Recap Queue', 'Episode များ တန်းစီ', Color(0xFFB36BFF), 15, _Action.recapQueue),
+  _Module('RR', 'Recap to Recap', 'Video → commentary recap MP4', Color(0xFFFF3B5C), 20, _Action.recapToRecap),
   _Module('MS', 'Creator Studio', 'Download · ဖြတ် · စာတန်း · YouTube', Color(0xFF34D399), 16, _Action.mediaStudio),
   _Module('NS', 'Nursery Song', 'ကလေးသီချင်း video', Color(0xFFFF8FC8), 17, _Action.nursery),
   _Module('DH', 'Dhamma Studio Hub', 'ဓမ္မ video ပြုလုပ်ရန်', Color(0xFFD99329), 18, _Action.dhamma),
@@ -81,7 +83,7 @@ const _hubs = <_Hub>[
     sub: 'Recap · Video · Queue',
     icon: Icons.auto_awesome_rounded,
     color: Color(0xFF8B5CF6),
-    codes: ['GM', 'VR', 'RQ'],
+    codes: ['GM', 'VR', 'RQ', 'RR'],
   ),
   _Hub(
     key: 'hubVoice',
@@ -124,6 +126,7 @@ IconData _iconFor(String code) => switch (code) {
       'GM' => Icons.auto_awesome_rounded,
       'VR' => Icons.smart_display_rounded,
       'RQ' => Icons.playlist_play_rounded,
+      'RR' => Icons.movie_creation_rounded,
       'DL' => Icons.video_library_rounded,
       'FU' => Icons.verified_user_rounded,
       'TT' => Icons.mic_rounded,
@@ -649,6 +652,11 @@ void _openModule(BuildContext context, _Module module, VoidCallback onOpenWorkfl
     push(const DhammaOfflineScreen());
     return;
   }
+  if (module.action == _Action.recapToRecap) {
+    // Needs no project: the YouTube link or a video on this phone becomes a new commentary recap, start to finish.
+    push(const RecapToRecapScreen());
+    return;
+  }
   if (module.action == _Action.shorts) {
     // Needs no project: the link goes to the user's own Colab server, or a video on this phone is cut here.
     push(const ShortsStudioScreen());
@@ -704,6 +712,7 @@ void _openModule(BuildContext context, _Module module, VoidCallback onOpenWorkfl
     case _Action.dhamma:
     case _Action.dhammaOffline:
     case _Action.shorts:
+    case _Action.recapToRecap:
     case _Action.backup:
     case _Action.none:
       break;

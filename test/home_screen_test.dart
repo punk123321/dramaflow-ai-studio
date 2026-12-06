@@ -37,7 +37,7 @@ void main() {
       expect(find.text(title), findsOneWidget, reason: title);
     }
     // The items that live inside a card are not on the page itself.
-    for (final title in ['Recap Studio', 'Video Recap', 'Recap Queue', 'Creator Studio', 'Drama Library', 'Copyright & Fair Use', 'Upload & Thumbnail', 'TTS / MP3', 'Dhamma Studio', 'Video Index', 'Scene Studio', 'Video Editor', 'Render Center']) {
+    for (final title in ['Recap Studio', 'Video Recap', 'Recap Queue', 'Recap to Recap', 'Creator Studio', 'Drama Library', 'Copyright & Fair Use', 'Upload & Thumbnail', 'TTS / MP3', 'Dhamma Studio', 'Video Index', 'Scene Studio', 'Video Editor', 'Render Center']) {
       expect(find.text(title), findsNothing, reason: title);
     }
   });
@@ -45,7 +45,7 @@ void main() {
   testWidgets('each card opens a sheet with its own items', (t) async {
     await _pumpHome(t);
     final sheets = {
-      'hubRecap': ['Recap Studio', 'Video Recap', 'Recap Queue'],
+      'hubRecap': ['Recap Studio', 'Video Recap', 'Recap Queue', 'Recap to Recap'],
       'hubVoice': ['TTS / MP3', 'Dhamma Studio'],
       'hubVideo': ['Video Index', 'Scene Studio', 'Video Editor', 'Render Center'],
       'hubPublish': ['Creator Studio', 'Drama Library', 'Copyright & Fair Use', 'Upload & Thumbnail'],
