@@ -56,7 +56,7 @@ Future<(_MemDocs, _FakeService)> _pump(WidgetTester t, {String? saved, String li
   final docs = _MemDocs();
   if (saved != null) docs.m['-1/recap_to_recap_draft'] = saved;
   final svc = _FakeService();
-  await t.pumpWidget(MaterialApp(home: RecapToRecapScreen(docs: docs, service: svc, loadGeminiKey: () async => 'GKEY', loadBackendUrl: () async => linked)));
+  await t.pumpWidget(MaterialApp(home: RecapToRecapScreen(key: UniqueKey(), docs: docs, service: svc, loadGeminiKey: () async => 'GKEY', loadBackendUrl: () async => linked)));
   await t.pump();
   await t.pump();
   return (docs, svc);
