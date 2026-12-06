@@ -29,7 +29,7 @@ try:
 except ImportError:
     genai = None
 
-app = FastAPI(title="DramaFlow AI - Recap to Recap Backend (Colab Ready, no mirroring)", version="1.2.0")
+app = FastAPI(title="DramaFlow AI - Recap to Recap Backend (Colab Ready)", version="1.2.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -92,8 +92,7 @@ class SceneItem(BaseModel):
         default="face_zoom_in",
         description="face_zoom_in | action_zoom_out | punch_zoom | none"
     )
-    # Kept so older apps can still send it; the server never flips a picture.
-    mirror_frame: bool = False
+    mirror_frame: bool = True
     is_hook: bool = False
     custom_audio_base64: Optional[str] = None
 
@@ -105,7 +104,7 @@ class AnalyzeRequest(BaseModel):
     custom_style_prompt: Optional[str] = None
     enable_hook: bool = True
     motion_preset: str = "smart_mix"
-    framing_mode: str = "none"  # ignored: pictures are never mirrored
+    framing_mode: str = "alternate"  # all | none | alternate
     max_scenes: int = 10
     gemini_api_key: Optional[str] = None
 
@@ -309,6 +308,7 @@ RULES:
 2. Rewrite narration in {lang_label} using the Commentator Persona.
 3. If ENABLE HOOK is True, make Scene 1 a punchy HOOK (`is_hook: true`) from a dramatic moment in the video, followed by the recap scenes (`is_hook: false`).
 4. Assign `motion_type`: `"face_zoom_in"`, `"action_zoom_out"`, `"punch_zoom"`, or `"none"`.
+5. Assign `mirror_frame` boolean according to framing_mode="{req.framing_mode}".
 
 Return ONLY valid JSON:
 {{
@@ -319,6 +319,7 @@ Return ONLY valid JSON:
       "source_end": 51.5,
       "commentator_text": "...",
       "motion_type": "punch_zoom",
+      "mirror_frame": true,
       "is_hook": true
     }}
   ]
@@ -341,12 +342,18 @@ TRANSCRIPT:
         for idx, s in enumerate(raw_scenes, start=1):
             st = max(0.0, min(float(s["source_start"]), max(0.0, duration - 0.5)))
             en = max(st + 1.0, min(float(s["source_end"]), duration))
+            mirror_val = (
+                True if req.framing_mode == "all"
+                else False if req.framing_mode == "none"
+                else (idx % 2 == 1)
+            )
             scenes.append(SceneItem(
                 id=idx,
                 source_start=round(st, 2),
                 source_end=round(en, 2),
                 commentator_text=s["commentator_text"].strip(),
                 motion_type=s.get("motion_type", "face_zoom_in"),
+                mirror_frame=mirror_val,
                 is_hook=bool(s.get("is_hook", idx == 1 and req.enable_hook))
             ))
         if scenes:
@@ -366,12 +373,18 @@ TRANSCRIPT:
             "punch_zoom" if idx == 1 and req.enable_hook
             else ("face_zoom_in" if idx % 2 == 1 else "action_zoom_out")
         )
+        mirror_val = (
+            True if req.framing_mode == "all"
+            else False if req.framing_mode == "none"
+            else (idx % 2 == 1)
+        )
         scenes.append(SceneItem(
             id=idx,
             source_start=round(st, 2),
             source_end=round(en, 2),
             commentator_text=combined_text,
             motion_type=motion,
+            mirror_frame=mirror_val,
             is_hook=(idx == 1 and req.enable_hook)
         ))
     return scenes
@@ -424,6 +437,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 def build_motion_vf(
     motion_type: str,
+    mirror_frame: bool,
     target_w: int,
     target_h: int,
     fps: int,
@@ -433,6 +447,9 @@ def build_motion_vf(
     filters = []
     if abs(speed_factor - 1.0) > 0.01:
         filters.append(f"setpts={1.0 / speed_factor:.5f}*PTS")
+    if mirror_frame:
+        filters.append("hflip")
+
     filters.append(
         f"scale={int(target_w * 1.06)}:{int(target_h * 1.06)}:force_original_aspect_ratio=increase,"
         f"crop={target_w}:{target_h}"
@@ -582,6 +599,7 @@ async def execute_render_job(job_id: str, req: RenderRequest):
 
             vf_string = build_motion_vf(
                 motion_type=scene.motion_type,
+                mirror_frame=scene.mirror_frame,
                 target_w=target_w,
                 target_h=target_h,
                 fps=fps,

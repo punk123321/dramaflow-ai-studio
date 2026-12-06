@@ -11,8 +11,9 @@ Endpoints: `GET /health`, `POST /api/recap-to-recap/analyze`, `POST /api/recap-t
 `GET /api/recap-to-recap/status/{job_id}`, `GET /api/recap-to-recap/download/{job_id}`.
 The app sends `ngrok-skip-browser-warning: true`, so an ngrok address works too.
 
-## Differences from the zip's `recap_backend.py`
-- **No mirroring.** `mirror_frame` / `framing_mode` are still accepted (older apps) but ignored; the server never flips a picture (`hflip` removed).
+## About `recap_backend.py`
+- It is the file from the zip, **unchanged** (kept as the person's own backend; this repo does not edit it).
+- The app never asks for mirroring: it sends `framing_mode: "none"` to `/analyze` and `mirror_frame: false` on every scene to `/render`, and it ignores any `mirror_frame` the server sends back. So even though the server file still has a flip option, the app never turns it on.
 - The app's Offline mode does not use this server at all: it downloads on the phone and renders with the app's own Media3 renderer.
 
 ## Honest status
