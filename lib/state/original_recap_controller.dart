@@ -106,6 +106,7 @@ class OriginalRecapController extends ChangeNotifier {
   bool _disposed = false;
   String _lastOffer = '';
   Timer? _saveTimer;
+  Timer? _libTimer;
 
   bool get online => draft.mode == OriginalMode.online;
   bool get canceled => _cancel;
@@ -119,6 +120,10 @@ class OriginalRecapController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _saveTimer?.cancel();
+    if (_libTimer?.isActive ?? false) {
+      _libTimer!.cancel();
+      flushLibrary();
+    }
     if (loaded) unawaited(docs.setDoc(_pid, draftKind, draft.encode()).catchError((_) {}));
     super.dispose();
   }
@@ -205,10 +210,13 @@ class OriginalRecapController extends ChangeNotifier {
   void setSeries(SeriesMemory m) {
     if (m.seriesName.trim().isNotEmpty) {
       library = library.put(m);
-      unawaited(docs.setDoc(_pid, seriesKind, library.encode()).catchError((_) {}));
+      _libTimer?.cancel();
+      _libTimer = Timer(const Duration(milliseconds: 800), flushLibrary);
     }
     update(draft.copyWith(series: m));
   }
+
+  void flushLibrary() => unawaited(docs.setDoc(_pid, seriesKind, library.encode()).catchError((_) {}));
 
   void selectSeries(String name) {
     final m = library.items[name];
@@ -217,7 +225,7 @@ class OriginalRecapController extends ChangeNotifier {
 
   void deleteSeries(String name) {
     library = library.remove(name);
-    unawaited(docs.setDoc(_pid, seriesKind, library.encode()).catchError((_) {}));
+    flushLibrary();
     if (draft.series.seriesName == name) {
       update(draft.copyWith(series: const SeriesMemory()));
     } else {
