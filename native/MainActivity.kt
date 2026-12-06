@@ -85,6 +85,29 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.dramaflow.aistudio/scenes").setMethodCallHandler { call, result ->
             if (!sceneTools.handle(call.method, call.arguments as? Map<*, *>, result)) result.notImplemented()
         }
+        // Original Recap Studio: a contact sheet (grid of frames) of a video, made off the main thread.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.dramaflow.ai/offline_tools").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "generateContactSheet" -> {
+                    val video = call.argument<String>("videoPath") ?: ""
+                    val cols = call.argument<Int>("cols") ?: 4
+                    val rows = call.argument<Int>("rows") ?: 4
+                    if (video.isEmpty()) {
+                        result.error("bad_args", "video မပါပါ", null)
+                    } else {
+                        worker.execute {
+                            try {
+                                val path = ContactSheetHelper.generate(this, video, cols, rows)
+                                runOnUiThread { result.success(path) }
+                            } catch (e: Exception) {
+                                runOnUiThread { result.error("contact_sheet_failed", e.message ?: "ပုံ မထွက်ပါ", null) }
+                            }
+                        }
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
         ch.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "pickVideo" -> startPickVideo(result)
