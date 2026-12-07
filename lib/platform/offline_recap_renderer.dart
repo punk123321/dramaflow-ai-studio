@@ -72,58 +72,99 @@ class OfflineRecapRenderer {
         }
       }
 
-      final plan = planRecapRender(scenes: scenes, sourceMs: sourceMs, voices: voices, enhanceColor: enhanceColor);
-      if (plan.pieces.isEmpty) throw Exception('Render လုပ်စရာ scene မရှိပါ — အချိန်တွေ စစ်ပါ');
-
-      // "Ducking": the music is played quieter the moment a narration exists (a fixed lower level, not a live follow).
-      final music = bgm == null ? null : MusicTrack(source: bgm.source, name: bgm.name, durationMs: bgm.durationMs, volume: bgmDucking ? 0.12 : 0.28, loop: true);
-      final job = buildRecapRenderJob(
+      return await renderPlanned(
         name: name,
         videoUri: videoUri,
+        sourceMs: sourceMs,
         sourceAspect: sourceAspect,
-        plan: plan,
+        scenes: scenes,
+        voices: voices,
         vertical: vertical,
         burnSubtitles: burnSubtitles,
         blurLowerThird: blurLowerThird,
-        music: music,
-        originalVolume: videoHasSound ? 0.18 : 0.0,
+        enhanceColor: enhanceColor,
+        bgmDucking: bgmDucking,
+        videoHasSound: videoHasSound,
+        bgm: bgm,
+        onProgress: onProgress,
+        progressFrom: 0.30,
+        progressTo: 1.0,
       );
-
-      final done = Completer<OfflineRenderResult>();
-      final sub = (_events ?? RenderChannel.events).listen((e) {
-        if (done.isCompleted) return;
-        switch (e) {
-          case RenderProgress(:final percent):
-            onProgress?.call(0.30 + 0.70 * (percent.clamp(0, 100) / 100), 'Render လုပ်နေတယ် $percent%');
-          case RenderDone(:final path, :final sizeBytes, :final durationMs):
-            done.complete(OfflineRenderResult(path: path, sizeBytes: sizeBytes, durationMs: durationMs, skipped: plan.skipped));
-          case RenderFailed(:final message):
-            done.completeError(Exception(message));
-          case RenderCanceled():
-            done.completeError(Exception('ရပ်လိုက်ပါပြီ'));
-        }
-      });
-      try {
-        onProgress?.call(0.30, 'Render စတင်နေတယ်…');
-        try {
-          await start(job);
-        } on PlatformException catch (e) {
-          throw Exception(switch (e.code) {
-            'low_storage' => 'ဖုန်းမှာ နေရာ မလောက်ပါ — နေရာလွတ်ပြီး ပြန်စမ်းပါ',
-            'busy' => 'နောက်ထပ် render တစ်ခု လုပ်နေတယ် — ပြီးမှ ပြန်စမ်းပါ',
-            _ => e.message ?? 'Render မစနိုင်ပါ',
-          });
-        }
-        return await done.future;
-      } finally {
-        await sub.cancel();
-      }
     } finally {
       for (final p in made) {
         try {
           await deleteAudio(p);
         } catch (_) {}
       }
+    }
+  }
+
+  /// The render itself, with narration that already exists ([voices], by scene id). Used by [render] and by callers that
+  /// make the voices once and render more than one video from them. [progressFrom]..[progressTo] is the part of the
+  /// progress bar this render fills. The voice files are NOT deleted here.
+  Future<OfflineRenderResult> renderPlanned({
+    required String name,
+    required String videoUri,
+    required int sourceMs,
+    required double sourceAspect,
+    required List<RecapScene> scenes,
+    required Map<int, ({String path, int durationMs})> voices,
+    required bool vertical,
+    required bool burnSubtitles,
+    required bool blurLowerThird,
+    required bool enhanceColor,
+    required bool bgmDucking,
+    required bool videoHasSound,
+    MusicTrack? bgm,
+    void Function(double progress, String status)? onProgress,
+    double progressFrom = 0.0,
+    double progressTo = 1.0,
+  }) async {
+    final plan = planRecapRender(scenes: scenes, sourceMs: sourceMs, voices: voices, enhanceColor: enhanceColor);
+    if (plan.pieces.isEmpty) throw Exception('Render လုပ်စရာ scene မရှိပါ — အချိန်တွေ စစ်ပါ');
+
+    // "Ducking": the music is played quieter the moment a narration exists (a fixed lower level, not a live follow).
+    final music = bgm == null ? null : MusicTrack(source: bgm.source, name: bgm.name, durationMs: bgm.durationMs, volume: bgmDucking ? 0.12 : 0.28, loop: true);
+    final job = buildRecapRenderJob(
+      name: name,
+      videoUri: videoUri,
+      sourceAspect: sourceAspect,
+      plan: plan,
+      vertical: vertical,
+      burnSubtitles: burnSubtitles,
+      blurLowerThird: blurLowerThird,
+      music: music,
+      originalVolume: videoHasSound ? 0.18 : 0.0,
+    );
+
+    final done = Completer<OfflineRenderResult>();
+    final sub = (_events ?? RenderChannel.events).listen((e) {
+      if (done.isCompleted) return;
+      switch (e) {
+        case RenderProgress(:final percent):
+          onProgress?.call(progressFrom + (progressTo - progressFrom) * (percent.clamp(0, 100) / 100), 'Render လုပ်နေတယ် $percent%');
+        case RenderDone(:final path, :final sizeBytes, :final durationMs):
+          done.complete(OfflineRenderResult(path: path, sizeBytes: sizeBytes, durationMs: durationMs, skipped: plan.skipped));
+        case RenderFailed(:final message):
+          done.completeError(Exception(message));
+        case RenderCanceled():
+          done.completeError(Exception('ရပ်လိုက်ပါပြီ'));
+      }
+    });
+    try {
+      onProgress?.call(progressFrom, 'Render စတင်နေတယ်…');
+      try {
+        await start(job);
+      } on PlatformException catch (e) {
+        throw Exception(switch (e.code) {
+          'low_storage' => 'ဖုန်းမှာ နေရာ မလောက်ပါ — နေရာလွတ်ပြီး ပြန်စမ်းပါ',
+          'busy' => 'နောက်ထပ် render တစ်ခု လုပ်နေတယ် — ပြီးမှ ပြန်စမ်းပါ',
+          _ => e.message ?? 'Render မစနိုင်ပါ',
+        });
+      }
+      return await done.future;
+    } finally {
+      await sub.cancel();
     }
   }
 

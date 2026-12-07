@@ -26,7 +26,7 @@ DramaFlow backend (Recap · Link ဆွဲ · Creator Studio · Nursery · Colab
 
 **သုံးပုံ**
 1. Colab > File > Upload notebook > ဒီဖိုင်ကို ရွေး (GPU runtime ရွေးရင် Whisper / FFmpeg ပိုမြန်တယ်)
-2. Cell တွေကို အစီအစဉ်အတိုင်း **တစ်ခုချင်း run** (Cell 1 → … → Cell 5e Dhamma setup → 5f → News cell (`%%writefile …news_main.py`) → Cell 5g Shorts setup → Shorts cell (`%%writefile …shorts_server.py`) → Cell 5h Recap to Recap setup → Recap to Recap cell (`%%writefile …recap_backend.py`) → Gateway cell (`%%writefile …/gateway.py`) → နောက်ဆုံး Launcher cell)
+2. Cell တွေကို အစီအစဉ်အတိုင်း **တစ်ခုချင်း run** (Cell 1 → … → Cell 5e Dhamma setup → 5f → News cell (…news_main.py`) → Cell 5g Shorts setup → Shorts cell (…shorts_server.py`) → Cell 5h Recap to Recap setup → Recap to Recap cell (…recap_backend.py`) → Gateway cell (…/gateway.py`) → နောက်ဆုံး Launcher cell)
 3. Launcher က ထုတ်ပေးတဲ့ `https://….trycloudflare.com#TOKEN` **တစ်ကြောင်းတည်း** ကို DramaFlow app ရဲ့ **Settings → Colab Backend** မှာ ထည့်ပါ။ Recap · Creator Studio · Nursery · News Video · Shorts Studio · Dhamma Studio အားလုံး အဲဒီ address ကိုပဲ သုံးမယ် (တခြားနေရာ ထပ်ထည့်စရာ မလို၊ Settings ထဲက "စစ်ကြည့်မယ်" နဲ့ server လေးခု ✓/✗ ကြည့်လို့ရ)။
 4. Colab ရပ်ရင်/ပိတ်ရင် URL ပြောင်းမယ် — Launcher cell ကို ပြန် run ပြီး အသစ်ယူ၊ app Settings မှာ ပြန်ထည့်။ Dhamma မလိုရင် `START_DHAMMA`၊ News မလိုရင် `START_NEWS`၊ Shorts မလိုရင် `START_SHORTS`၊ Recap to Recap မလိုရင် `START_R2R` ကို Launcher ထဲမှာ ပိတ်ပါ။
 
@@ -53,6 +53,15 @@ APP_DIR.mkdir(parents=True, exist_ok=True)
 print("Dhamma Studio Hub ဖိုင်တွေ ရေးပြီး:", [p.name for p in APP_DIR.iterdir() if p.is_file()])'''
 
 
+def write_cell(path, src):
+    """A cell that makes the folder and writes the file. (`%%writefile` fails with FileNotFoundError when the folder is not there,
+    and nothing else creates these folders, so the folder is made here, in the same cell.) The file is written byte for byte:
+    the quoted heredoc does no expansion."""
+    assert "\nPYEOF" not in src and not src.startswith("PYEOF"), "source contains the heredoc end marker"
+    folder = path.rsplit("/", 1)[0]
+    return f"%%bash\nmkdir -p {folder}\ncat > {path} <<'PYEOF'\n" + src.rstrip("\n") + "\nPYEOF\necho \"written: " + path + "\""
+
+
 def news_cell():
     """The AI News Studio backend as a module: the file as it is, minus the cell-style launcher at the end (the Launcher cell
     starts it on port 8001), and its token can come from the Launcher (NEWS_TOKEN) so the printed address is right."""
@@ -62,12 +71,12 @@ def news_cell():
     old = "TOKEN = secrets.token_urlsafe(16)"
     assert old in src, "news token line changed"
     src = src.replace(old, 'TOKEN = __import__("os").environ.get("NEWS_TOKEN") or secrets.token_urlsafe(16)', 1)
-    return "%%writefile /content/news_backend/news_main.py\n" + src
+    return write_cell("/content/news_backend/news_main.py", src)
 
 
 def gateway_cell():
     """The one-address gateway (tools/gateway/gateway.py, standard library only): the Launcher runs it on port 8080 behind the ONE tunnel."""
-    return "%%writefile /content/gateway/gateway.py\n" + GATEWAY.read_text(encoding="utf-8")
+    return write_cell("/content/gateway/gateway.py", GATEWAY.read_text(encoding="utf-8"))
 
 
 def shorts_setup_cell():
@@ -80,7 +89,7 @@ print("Shorts Studio packages ready")'''
 def shorts_cell():
     """The Shorts Studio server (tools/shorts_studio/server.py) written as shorts_server.py (its own name, so it does not clash with
     Dhamma's server.py); the Launcher starts it on port 8002."""
-    return "%%writefile /content/shorts_studio/shorts_server.py\n" + (SHORTS / "server.py").read_text(encoding="utf-8")
+    return write_cell("/content/shorts_studio/shorts_server.py", (SHORTS / "server.py").read_text(encoding="utf-8"))
 
 
 def r2r_setup_cell():
@@ -93,7 +102,7 @@ print("Recap to Recap packages ready")'''
 def r2r_cell():
     """The user's own Recap to Recap server (tools/recap_to_recap/recap_backend.py, copied unchanged) written as recap_backend.py;
     the Launcher starts it on port 8003 (the gateway's /r2r prefix)."""
-    return "%%writefile /content/recap_to_recap/recap_backend.py\n" + (R2R / "recap_backend.py").read_text(encoding="utf-8")
+    return write_cell("/content/recap_to_recap/recap_backend.py", (R2R / "recap_backend.py").read_text(encoding="utf-8"))
 
 
 LAUNCHER = '''# Cell 6: DramaFlow + Dhamma + News + Shorts + Recap to Recap — server ငါးခု၊ URL တစ်ခုတည်း (gateway) (ဒီ cell က ဆက်လည်ပတ်နေရမယ် — မရပ်ပါနဲ့)
@@ -165,7 +174,7 @@ NEWS_TOKEN = TOKEN  # one token for the DramaFlow and the News server, so the ap
 news_dir = Path("/content/news_backend")
 if START_NEWS:
     if not (news_dir / "news_main.py").exists():
-        print("⚠️ News ဖိုင် မရှိသေးဘူး — News cell (`%%writefile …/news_main.py`) ကို အရင် run ပါ။ News မပါဘဲ စတင်မယ်။")
+        print("⚠️ News ဖိုင် မရှိသေးဘူး — News cell (…/news_main.py`) ကို အရင် run ပါ။ News မပါဘဲ စတင်မယ်။")
     else:
         nw_server = subprocess.Popen(
             ["uvicorn", "news_main:app", "--host", "127.0.0.1", "--port", "8001", "--app-dir", str(news_dir), "--log-level", "warning"],
@@ -182,7 +191,7 @@ sh_server = None
 shorts_dir = Path("/content/shorts_studio")
 if START_SHORTS:
     if not (shorts_dir / "shorts_server.py").exists():
-        print("⚠️ Shorts ဖိုင် မရှိသေးဘူး — Cell 5g နဲ့ Shorts cell (`%%writefile …/shorts_server.py`) ကို အရင် run ပါ။ Shorts မပါဘဲ စတင်မယ်။")
+        print("⚠️ Shorts ဖိုင် မရှိသေးဘူး — Cell 5g နဲ့ Shorts cell (…/shorts_server.py`) ကို အရင် run ပါ။ Shorts မပါဘဲ စတင်မယ်။")
     else:
         import glob
         libs = set()
@@ -204,7 +213,7 @@ r2_server = None
 r2r_dir = Path("/content/recap_to_recap")
 if START_R2R:
     if not (r2r_dir / "recap_backend.py").exists():
-        print("⚠️ Recap to Recap ဖိုင် မရှိသေးဘူး — Cell 5h နဲ့ Recap to Recap cell (`%%writefile …/recap_backend.py`) ကို အရင် run ပါ။ ၎င်းမပါဘဲ စတင်မယ်။")
+        print("⚠️ Recap to Recap ဖိုင် မရှိသေးဘူး — Cell 5h နဲ့ Recap to Recap cell (…/recap_backend.py`) ကို အရင် run ပါ။ ၎င်းမပါဘဲ စတင်မယ်။")
     else:
         r2r_dir.mkdir(parents=True, exist_ok=True)
         r2_server = subprocess.Popen(
@@ -220,7 +229,7 @@ if START_R2R:
 # 6) ONE public address: the gateway (port 8080) sends /news -> News, /shorts -> Shorts, /r2r -> Recap to Recap, / /api /assets -> Dhamma, the rest -> DramaFlow
 gw_file = Path("/content/gateway/gateway.py")
 if not gw_file.exists():
-    raise SystemExit("Gateway ဖိုင် မရှိသေးဘူး — Gateway cell (`%%writefile …/gateway.py`) ကို အရင် run ပါ")
+    raise SystemExit("Gateway ဖိုင် မရှိသေးဘူး — Gateway cell (…/gateway.py`) ကို အရင် run ပါ")
 gw_server = subprocess.Popen(["python3", str(gw_file), "8080"], stdout=open("/tmp/gateway.log", "w"), stderr=subprocess.STDOUT)
 time.sleep(1)
 print("Public URL ခဏစောင့်ပါ ...")
