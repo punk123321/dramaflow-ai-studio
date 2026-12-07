@@ -133,6 +133,7 @@ void main() {
     final h = await _pump(t);
     await h.tapKey('or-series');
     await t.enterText(find.byKey(const Key('or-series-name')), 'My Show');
+    await t.pump();
     await t.enterText(find.byKey(const Key('or-series-ep')), '3');
     await t.enterText(find.byKey(const Key('or-series-nicks')), 'Ko Aung = Uncle\nMa Mya = Queen');
     await t.enterText(find.byKey(const Key('or-series-summary')), 'Last time...');

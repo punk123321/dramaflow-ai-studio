@@ -343,7 +343,7 @@ class _SeriesCard extends StatelessWidget {
             subtitle: Text(s.isEmpty ? 'ဇာတ်လမ်းတွဲအတွက် မှတ်စု (မလိုရင် ကျော်)' : '${s.seriesName.isEmpty ? '(အမည်မရှိ)' : s.seriesName} · EP ${s.episodeNumber}', style: const TextStyle(color: OrColors.faint, fontSize: 12)),
             children: [
               if (names.isNotEmpty) ...[
-                Row(children: [
+                Row(key: const ValueKey('or-series-saved-row'), children: [
                   const Text('သိမ်းထားတာ', style: TextStyle(color: OrColors.dim, fontSize: 12)),
                   const SizedBox(width: 12),
                   Expanded(
@@ -364,7 +364,7 @@ class _SeriesCard extends StatelessWidget {
                 ]),
                 const SizedBox(height: 8),
               ],
-              Row(children: [
+              Row(key: const ValueKey('or-series-name-row'), children: [
                 Expanded(flex: 3, child: OrText(key: const Key('or-series-name'), value: s.seriesName, label: 'Series အမည်', onChanged: (v) => c.setSeries(c.draft.series.copyWith(seriesName: v)))),
                 const SizedBox(width: 10),
                 Expanded(
@@ -604,7 +604,7 @@ class _Step3 extends StatelessWidget {
           ),
           if (!c.online && d.moodBgm)
             Row(children: [
-              OutlinedButton.icon(key: const Key('or-pick-bgm'), onPressed: c.busy ? null : c.pickBgmTrack, icon: const Icon(Icons.library_music_outlined, size: 18), label: Flexible(child: Text(c.bgm == null ? 'BGM ရွေး' : c.bgm!.name, overflow: TextOverflow.ellipsis))),
+              OutlinedButton.icon(key: const Key('or-pick-bgm'), onPressed: c.busy ? null : c.pickBgmTrack, icon: const Icon(Icons.library_music_outlined, size: 18), label: Text(c.bgm == null ? 'BGM ရွေး' : c.bgm!.name, overflow: TextOverflow.ellipsis)),
               if (c.bgm != null) IconButton(icon: const Icon(Icons.close_rounded, size: 18), onPressed: c.clearBgm),
             ]),
         ],

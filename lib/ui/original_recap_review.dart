@@ -185,7 +185,7 @@ class _SceneCardState extends State<_SceneCard> {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
       decoration: BoxDecoration(color: OrColors.field, borderRadius: BorderRadius.circular(14), border: Border.all(color: s.isHook ? OrColors.accent : OrColors.border)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      child: Material(type: MaterialType.transparency, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           ReorderableDragStartListener(index: i, child: const Padding(padding: EdgeInsets.all(6), child: Icon(Icons.drag_indicator_rounded, color: OrColors.dim))),
           Text('Scene ${i + 1}${s.isHook ? ' · HOOK' : ''}', style: const TextStyle(color: OrColors.text, fontWeight: FontWeight.w600)),
@@ -231,7 +231,7 @@ class _SceneCardState extends State<_SceneCard> {
           value: s.shortClip,
           onChanged: widget.enabled ? (v) => widget.onEdit((x) => x.copyWith(shortClip: v)) : null,
         ),
-      ]),
+      ])),
     );
   }
 }
