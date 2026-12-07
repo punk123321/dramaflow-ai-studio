@@ -296,6 +296,7 @@ void main() {
         dualVoice: true,
         visionSheet: false,
         series: const SeriesMemory(seriesName: 'S'),
+        geminiApiKey: ' KEY1 ',
       );
       expect(plan.sourceId, 's1');
       expect(plan.scenes.single.text, 'Hi');
@@ -306,6 +307,7 @@ void main() {
       expect(b['enable_dual_voice_banter'], true);
       expect(b['enable_vision_contact_sheet'], false);
       expect((b['series_memory'] as Map)['series_name'], 'S');
+      expect(b['gemini_api_key'], 'KEY1');
       expect(b.keys.any((k) => k.toString().contains('mirror') || k.toString().contains('flip')), isFalse);
     });
 
@@ -366,7 +368,7 @@ void main() {
       expect(s.outputs.thumbnailTexts, ['TT']);
       expect(svc.resolveUrl(base, '/files/master.mp4'), '$base/files/master.mp4');
       expect(svc.resolveUrl(base, 'https://x.y/z.mp4'), 'https://x.y/z.mp4');
-      expect(svc.defaultDownloadUrl(base, 'j1'), '$base/api/original-recap/download/j1');
+      expect(svc.defaultDownloadUrl(base, 'j1'), '$base/api/original-recap/download/j1_master');
 
       final dir = await Directory.systemTemp.createTemp('orsvc');
       addTearDown(() => dir.delete(recursive: true));

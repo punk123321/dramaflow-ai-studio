@@ -23,17 +23,20 @@ class BackendLink {
   /// Recap to Recap server (`/r2r/...`; the gateway removes the prefix, so the server still sees `/api/recap-to-recap/...`).
   String get r2rUrl => '$base/r2r';
 
+  /// Original Recap Studio server (`/orig/...`; the gateway removes the prefix, so the server still sees `/api/original-recap/...`).
+  String get originalUrl => '$base/orig';
+
   /// Dhamma Studio Hub (the gateway answers `/`, `/api/...` and `/assets/...` with it).
   String get dhammaUrl => base;
 }
 
-/// Reads what the Launcher prints (`URL#TOKEN`). A `/news`, `/shorts` or `/r2r` tail is cut off, so pasting the wrong line still gives
+/// Reads what the Launcher prints (`URL#TOKEN`). A `/news`, `/shorts`, `/r2r` or `/orig` tail is cut off, so pasting the wrong line still gives
 /// the one address. Null when there is no usable web address or no token.
 BackendLink? parseBackendLink(String text) {
   final c = parseConnect(text);
   if (c == null || c.token.isEmpty) return null;
   var base = c.url;
-  for (final tail in const ['/news', '/shorts', '/r2r']) {
+  for (final tail in const ['/news', '/shorts', '/r2r', '/orig']) {
     if (base.endsWith(tail)) base = base.substring(0, base.length - tail.length);
   }
   return BackendLink(base: base, token: c.token);
