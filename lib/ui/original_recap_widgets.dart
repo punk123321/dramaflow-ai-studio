@@ -65,6 +65,8 @@ class OrText extends StatefulWidget {
     this.suffix,
     this.enabled = true,
     this.fontSize = 14,
+    this.follow = true,
+    this.resetToken = 0,
   });
   final String value;
   final ValueChanged<String> onChanged;
@@ -77,6 +79,11 @@ class OrText extends StatefulWidget {
   final bool enabled;
   final double fontSize;
 
+  /// false: the box is the person's own typing and [value] is only a re-formatted copy of it (a parsed list), so the box is
+  /// never rewritten while typing — only when [resetToken] changes (a different series was picked).
+  final bool follow;
+  final int resetToken;
+
   @override
   State<OrText> createState() => _OrTextState();
 }
@@ -87,7 +94,11 @@ class _OrTextState extends State<OrText> {
   @override
   void didUpdateWidget(OrText old) {
     super.didUpdateWidget(old);
-    if (widget.value != _c.text) _c.text = widget.value;
+    if (widget.resetToken != old.resetToken) {
+      _c.text = widget.value;
+    } else if (widget.follow && widget.value != old.value && widget.value != _c.text) {
+      _c.text = widget.value;
+    }
   }
 
   @override

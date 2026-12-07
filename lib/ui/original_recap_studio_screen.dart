@@ -241,13 +241,13 @@ class _Step1 extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = c.draft;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      if (c.online) _online(d) else _offline(d),
+      if (c.online) _online(context, d) else _offline(d),
       const SizedBox(height: 14),
       _SeriesCard(c: c),
     ]);
   }
 
-  Widget _online(OriginalDraft d) => OrCard(
+  Widget _online(BuildContext context, OriginalDraft d) => OrCard(
         title: 'Online (Colab server)',
         icon: Icons.cloud_outlined,
         trailing: c.checking
@@ -372,6 +372,8 @@ class _SeriesCard extends StatelessWidget {
                   child: OrText(
                     key: const Key('or-series-ep'),
                     value: '${s.episodeNumber}',
+                    follow: false,
+                    resetToken: c.seriesRevision,
                     label: 'Episode',
                     keyboard: TextInputType.number,
                     onChanged: (v) {
@@ -385,6 +387,8 @@ class _SeriesCard extends StatelessWidget {
               OrText(
                 key: const Key('or-series-nicks'),
                 value: SeriesMemory.nicknamesText(s.characterNicknames),
+                follow: false,
+                resetToken: c.seriesRevision,
                 label: 'ဇာတ်ကောင် နာမည်ပြောင် (တစ်ကြောင်းကို "နာမည် = နာမည်ပြောင်")',
                 minLines: 2,
                 maxLines: 6,
@@ -397,6 +401,8 @@ class _SeriesCard extends StatelessWidget {
               OrText(
                 key: const Key('or-series-jokes'),
                 value: s.runningJokes.join('\n'),
+                follow: false,
+                resetToken: c.seriesRevision,
                 label: 'ထပ်ခါထပ်ခါ ပြောတဲ့ ဟာသ (တစ်ကြောင်းကို တစ်ခု)',
                 minLines: 2,
                 maxLines: 5,
@@ -505,27 +511,24 @@ class _Step2 extends StatelessWidget {
   }
 
   Future<void> _pasteDialog(BuildContext context) async {
+    // Not disposed on purpose: the dialog is still animating out when this returns.
     final box = TextEditingController();
-    try {
-      final clip = await c.readClipboard();
-      if (clip != null && clip.contains('{')) box.text = clip.trim();
-      if (!context.mounted) return;
-      final go = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: OrColors.card,
-          title: const Text('Gemini JSON', style: TextStyle(color: OrColors.text, fontSize: 16)),
-          content: TextField(key: const Key('or-paste-box'), controller: box, minLines: 6, maxLines: 10, style: const TextStyle(color: OrColors.text, fontSize: 12), decoration: const InputDecoration(hintText: 'Gemini ပြန်ပေးတဲ့ JSON ကို ဒီမှာ paste လုပ်ပါ')),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('မလုပ်တော့')),
-            FilledButton(key: const Key('or-paste-go'), onPressed: () => Navigator.pop(ctx, true), child: const Text('ဖတ်မယ်')),
-          ],
-        ),
-      );
-      if (go == true) c.applyPastedJson(box.text);
-    } finally {
-      box.dispose();
-    }
+    final clip = await c.readClipboard();
+    if (clip != null && clip.contains('{')) box.text = clip.trim();
+    if (!context.mounted) return;
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: OrColors.card,
+        title: const Text('Gemini JSON', style: TextStyle(color: OrColors.text, fontSize: 16)),
+        content: TextField(key: const Key('or-paste-box'), controller: box, minLines: 6, maxLines: 10, style: const TextStyle(color: OrColors.text, fontSize: 12), decoration: const InputDecoration(hintText: 'Gemini ပြန်ပေးတဲ့ JSON ကို ဒီမှာ paste လုပ်ပါ')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('မလုပ်တော့')),
+          FilledButton(key: const Key('or-paste-go'), onPressed: () => Navigator.pop(ctx, true), child: const Text('ဖတ်မယ်')),
+        ],
+      ),
+    );
+    if (go == true) c.applyPastedJson(box.text);
   }
 }
 

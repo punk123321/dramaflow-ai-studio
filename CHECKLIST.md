@@ -1227,3 +1227,21 @@ Decisions / honest limits:
 - A scene is made longer when its narration is longer (never past the end of the video); scenes under 0.5 s or past the end are skipped and reported.
 - One address: the gateway routes `/r2r/...` -> port 8003 (prefix removed; `test_gateway.py` passes locally), the all-in-one notebook gets Cell 5h + a Recap to Recap cell (the user's `recap_backend.py`, byte-for-byte) + `START_R2R` in the Launcher, `BackendLink.r2rUrl` = base + `/r2r`, and the screen fills its Backend URL from the saved one address (an address ending in `/r2r` follows the newest one; a hand-typed one is kept). The notebook and the server have never been run on a real Colab. The Settings status line still counts four servers (Recap to Recap is not in it).
 - Download from YouTube is for the person's own use of videos they may use; nothing here edits or replaces the original file. Not merged into main.
+
+## TE-99: Original Recap Studio — 4-step wizard, Online / Offline (2026-12-07)
+User attached `dramaflow_original_recap_flutter_starter.zip` + a spec: Home → Recap card → "Original Recap Studio" (next to "Recap to Recap"). Source & Series Memory → Story & Style → Voice & Mood → Review & Export.
+| Part | Check | Phone-tested |
+|---|---|---|
+| Scene model (speaker, mood, sfx, motion, hook, short_clip), tolerant Gemini JSON reader, 10 personas, Master Prompt (SRT compressed over the whole film, series memory, contact-sheet note), short-clip picker (≤58 s), draft + series library save/load | `original_recap_test.dart` | **No** |
+| Online service: `/api/original-recap/analyze`, `/render`, `/status/{id}`, download, with `ngrok-skip-browser-warning: true`; render body (9:16 / 16:9, sidekick only with banter, SFX cleared when off); polling; server error text | `original_recap_test.dart` against a fake local HTTP server | **No** (the real server was never run) |
+| Offline render: scenes → job of the existing Media3 RenderEngine (`OfflineRecapRenderer.renderPlanned`), voices per scene (sidekick pitch 1.2, mood → speed), master + vertical short from `short_clip` scenes + thumbnails | compiles on CI; the Recap to Recap renderer tests still run | **No** |
+| Contact Sheet: `ContactSheetHelper.kt` on `MethodChannel("com.dramaflow.ai/offline_tools")` → `generateContactSheet` (4x4, timestamped) | Kotlin compiles on CI only; no test | **No** |
+| Screen: Online/Offline switch, step bar, Back/Next/Render, Series Memory card (save per series, pick, delete), personas, length, Cold Open, Dual-Voice, paste-JSON dialog, clipboard offer on return, voices per engine, SFX / BGM, scene cards (edit, badge, reorder, delete, add), output options, result tabs | `original_recap_studio_screen_test.dart` | **No** |
+| Home: "Original Recap Studio" row inside the Recap card | `home_screen_test.dart` | **No** |
+Decisions / honest limits:
+- **No mirror / flip** anywhere in the UI, models or requests (tests check the text and the JSON keys).
+- Rendering reuses the existing RenderEngine; no second native renderer was written.
+- **The Original backend (v2.1.0) was not in the zip.** Field names the app reads from `/status` are assumptions: `output_url | master_url | download_url | video_url`, `shorts_urls | viral_shorts | shorts`, `thumbnail_urls | thumbnails`, `viral_titles`, `thumbnail_texts`; download falls back to `/api/original-recap/download/{job_id}`. They must be checked against the real file.
+- The Original server is **not** in the one-address gateway or the notebook yet, and the Settings status line does not count it. The screen's Backend URL is typed by hand.
+- Offline limits: Nara Mini / Edge-TTS voices are server engines — offline uses the phone's own TTS; Auto SFX needs sound files the app does not have, so it is off offline; Mood BGM offline is one track the person picks, at a fixed low level; the Contact Sheet is saved with the system "save" (no share sheet) and the person attaches it in the Gemini chat by hand.
+- Nothing was compiled or run on a phone; only GitHub Actions compiles and tests it. Not merged into main.

@@ -89,6 +89,9 @@ class OriginalRecapController extends ChangeNotifier {
   SeriesLibrary library = const SeriesLibrary();
   bool loaded = false;
 
+  /// Goes up when the whole series memory is replaced from outside (picked, deleted, applied) so the text boxes reload.
+  int seriesRevision = 0;
+
   bool backendOnline = false;
   bool checking = false;
   bool busy = false;
@@ -220,13 +223,17 @@ class OriginalRecapController extends ChangeNotifier {
 
   void selectSeries(String name) {
     final m = library.items[name];
-    if (m != null) update(draft.copyWith(series: m));
+    if (m != null) {
+      seriesRevision++;
+      update(draft.copyWith(series: m));
+    }
   }
 
   void deleteSeries(String name) {
     library = library.remove(name);
     flushLibrary();
     if (draft.series.seriesName == name) {
+      seriesRevision++;
       update(draft.copyWith(series: const SeriesMemory()));
     } else {
       _notify();
@@ -239,6 +246,7 @@ class OriginalRecapController extends ChangeNotifier {
     if (m == null) return;
     final name = m.seriesName.trim().isEmpty ? draft.series.seriesName : m.seriesName;
     pendingMemory = null;
+    seriesRevision++;
     setSeries(m.copyWith(seriesName: name));
   }
 
