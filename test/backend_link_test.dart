@@ -27,6 +27,7 @@ void main() {
       expect(l.newsUrl, 'https://abc-def.trycloudflare.com/news');
       expect(l.shortsUrl, 'https://abc-def.trycloudflare.com/shorts');
       expect(l.r2rUrl, 'https://abc-def.trycloudflare.com/r2r');
+      expect(l.originalUrl, 'https://abc-def.trycloudflare.com/orig');
       expect(l.dhammaUrl, 'https://abc-def.trycloudflare.com');
     });
 
@@ -34,6 +35,7 @@ void main() {
       expect(parseBackendLink('https://x.trycloudflare.com/news#T')!.base, 'https://x.trycloudflare.com');
       expect(parseBackendLink('https://x.trycloudflare.com/shorts#T')!.base, 'https://x.trycloudflare.com');
       expect(parseBackendLink('https://x.trycloudflare.com/r2r#T')!.base, 'https://x.trycloudflare.com');
+      expect(parseBackendLink('https://x.trycloudflare.com/orig#T')!.base, 'https://x.trycloudflare.com');
     });
 
     test('no token or no address gives null', () {

@@ -18,6 +18,8 @@ class _FakeService extends OriginalRecapService {
   String? lastPersona;
   String? lastUrl;
   bool? lastDual;
+  String? lastKey;
+  int analyzeCalls = 0;
   @override
   Future<bool> checkHealth(String baseUrl) async => baseUrl.isNotEmpty;
   @override
@@ -33,7 +35,10 @@ class _FakeService extends OriginalRecapService {
     required bool dualVoice,
     required bool visionSheet,
     SeriesMemory? series,
+    String? geminiApiKey,
   }) async {
+    analyzeCalls++;
+    lastKey = geminiApiKey;
     lastPersona = personaId;
     lastUrl = youtubeUrl;
     lastDual = dualVoice;
@@ -79,7 +84,7 @@ class _H {
   }
 }
 
-Future<_H> _pump(WidgetTester t, {String? saved, String? savedSeries, String? clipboard}) async {
+Future<_H> _pump(WidgetTester t, {String? saved, String? savedSeries, String? clipboard, String key = 'GKEY', String linked = ''}) async {
   t.view.physicalSize = const Size(900, 7000);
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
@@ -87,7 +92,7 @@ Future<_H> _pump(WidgetTester t, {String? saved, String? savedSeries, String? cl
   if (saved != null) docs.m['-1/${OriginalRecapController.draftKind}'] = saved;
   if (savedSeries != null) docs.m['-1/${OriginalRecapController.seriesKind}'] = savedSeries;
   final svc = _FakeService();
-  final c = OriginalRecapController(service: svc, docs: docs, readClipboard: () async => clipboard);
+  final c = OriginalRecapController(service: svc, docs: docs, readClipboard: () async => clipboard, loadGeminiKey: () async => key, loadLinked: () async => linked);
   await t.pumpWidget(MaterialApp(home: OriginalRecapStudioScreen(key: UniqueKey(), controller: c)));
   await t.pump();
   await t.pump();
@@ -170,9 +175,34 @@ void main() {
     expect(h.svc.lastPersona, 'teashop_buddy');
     expect(h.svc.lastUrl, 'https://youtu.be/x');
     expect(h.svc.lastDual, isTrue);
+    expect(h.svc.lastKey, 'GKEY');
     expect(h.c.draft.scenes.length, 2);
     expect(find.byKey(const Key('or-info')), findsOneWidget);
     await h.done();
+  });
+
+  testWidgets('Online: a YouTube link is needed (notes alone are not enough for the server); no key shows a warning', (t) async {
+    final h = await _pump(t, key: '');
+    await t.enterText(find.byKey(const Key('or-backend')), 'https://a.trycloudflare.com');
+    await h.next();
+    expect(find.textContaining('Gemini key မရှိသေးဘူး'), findsOneWidget);
+    await h.tapKey('or-generate');
+    await t.pump();
+    expect(h.svc.analyzeCalls, 0);
+    expect(find.byKey(const Key('or-error')), findsOneWidget);
+    await h.done();
+  });
+
+  testWidgets('Online: the Backend URL follows the saved one address (…/orig); a hand-typed one is kept', (t) async {
+    final h = await _pump(t, linked: 'https://new.trycloudflare.com/orig');
+    expect(h.c.draft.backendUrl, 'https://new.trycloudflare.com/orig');
+    await h.done();
+    final h2 = await _pump(t, saved: const OriginalDraft(backendUrl: 'https://old.trycloudflare.com/orig').encode(), linked: 'https://new.trycloudflare.com/orig');
+    expect(h2.c.draft.backendUrl, 'https://new.trycloudflare.com/orig');
+    await h2.done();
+    final h3 = await _pump(t, saved: const OriginalDraft(backendUrl: 'https://mine.example.com').encode(), linked: 'https://new.trycloudflare.com/orig');
+    expect(h3.c.draft.backendUrl, 'https://mine.example.com');
+    await h3.done();
   });
 
   testWidgets('Online: a server error is shown in red', (t) async {
@@ -240,7 +270,9 @@ void main() {
     expect(find.byKey(const Key('or-engine')), findsOneWidget);
     expect(find.byKey(const Key('or-main-voice')), findsOneWidget);
     expect(find.byKey(const Key('or-side-voice')), findsNothing);
-    expect(t.widget<Switch>(find.descendant(of: find.byKey(const Key('or-sfx')), matching: find.byType(Switch))).onChanged, isNotNull);
+    // The server (v2.1.0) adds no sound effects and no music, so those two switches are off online as well.
+    expect(t.widget<Switch>(find.descendant(of: find.byKey(const Key('or-sfx')), matching: find.byType(Switch))).onChanged, isNull);
+    expect(t.widget<Switch>(find.descendant(of: find.byKey(const Key('or-bgm')), matching: find.byType(Switch))).onChanged, isNull);
 
     await t.tap(find.text('Edge-TTS'));
     await t.pump();
