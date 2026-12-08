@@ -236,6 +236,7 @@ class RecapDraft {
     this.enhanceColor = false,
     this.bgmDucking = true,
     this.burnSubtitles = true,
+    this.naraVoice = 'ko-banyar',
     this.notes = '',
     this.title = '',
     this.scenes = const [],
@@ -259,6 +260,9 @@ class RecapDraft {
   final bool enhanceColor;
   final bool bgmDucking;
   final bool burnSubtitles;
+
+  /// Offline narration: the Nara Mini v1 voice id (`ko-banyar`, `htet-myat`, `shoon`, `thazin`).
+  final String naraVoice;
   final String notes;
   final String title;
   final List<RecapScene> scenes;
@@ -284,6 +288,7 @@ class RecapDraft {
     bool? enhanceColor,
     bool? bgmDucking,
     bool? burnSubtitles,
+    String? naraVoice,
     String? notes,
     String? title,
     List<RecapScene>? scenes,
@@ -307,6 +312,7 @@ class RecapDraft {
         enhanceColor: enhanceColor ?? this.enhanceColor,
         bgmDucking: bgmDucking ?? this.bgmDucking,
         burnSubtitles: burnSubtitles ?? this.burnSubtitles,
+        naraVoice: naraVoice ?? this.naraVoice,
         notes: notes ?? this.notes,
         title: title ?? this.title,
         scenes: scenes ?? this.scenes,
@@ -331,6 +337,7 @@ class RecapDraft {
         'enhanceColor': enhanceColor,
         'bgmDucking': bgmDucking,
         'burnSubtitles': burnSubtitles,
+        'naraVoice': naraVoice,
         'notes': notes,
         'title': title,
         'scenes': [for (final s in scenes) s.toJson()],
@@ -372,6 +379,7 @@ class RecapDraft {
         enhanceColor: b('enhanceColor', false),
         bgmDucking: b('bgmDucking', true),
         burnSubtitles: b('burnSubtitles', true),
+        naraVoice: const {'ko-banyar', 'htet-myat', 'shoon', 'thazin'}.contains(str('naraVoice', '')) ? str('naraVoice', '') : 'ko-banyar',
         notes: str('notes', ''),
         title: str('title', ''),
         scenes: scenes,

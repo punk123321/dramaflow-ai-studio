@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../core/original_recap.dart';
 import '../core/recap_to_recap.dart' show recapLanguages;
 import '../state/original_recap_controller.dart';
+import 'nara_voice_card.dart';
 import 'original_recap_review.dart';
 import 'original_recap_widgets.dart';
 
@@ -194,6 +195,11 @@ class _Messages extends StatelessWidget {
         padding: const EdgeInsets.only(top: 12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (c.error != null) Text(c.error!, key: const Key('or-error'), style: TextStyle(color: Colors.red.shade300, fontSize: 13, height: 1.4)),
+          if (c.needsNaraDownload && c.error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: NaraVoiceCard(key: const Key('or-nara-prompt'), enabled: !c.busy, pickers: _naraPickers(c)),
+            ),
           if (c.info != null && c.error == null) Text(c.info!, key: const Key('or-info'), style: const TextStyle(color: Colors.greenAccent, fontSize: 13, height: 1.4)),
           if (c.pendingMemory != null)
             Padding(
@@ -534,6 +540,15 @@ class _Step2 extends StatelessWidget {
   }
 }
 
+/// The Nara voice pickers of the offline mode: the main voice, and the sidekick one when Dual-Voice Banter is on.
+List<NaraPicker> _naraPickers(OriginalRecapController c) {
+  final d = c.draft;
+  return [
+    NaraPicker(key: 'or-nara-main', label: 'Main Storyteller', value: d.naraMain, onChanged: (v) => c.update(d.copyWith(naraMain: v))),
+    if (d.dualVoice) NaraPicker(key: 'or-nara-side', label: 'Sidekick', value: d.naraSide, onChanged: (v) => c.update(d.copyWith(naraSide: v))),
+  ];
+}
+
 // ------------------------------------------------------------------ step 3
 
 class _Step3 extends StatelessWidget {
@@ -581,8 +596,10 @@ class _Step3 extends StatelessWidget {
             pick('or-main-voice', 'Main Storyteller', d.mainVoice, (v) => c.update(d.copyWith(mainVoice: v))),
             if (d.dualVoice) pick('or-side-voice', 'Sidekick', d.sidekickVoice, (v) => c.update(d.copyWith(sidekickVoice: v))),
             const OrHint('Nara Mini v1 / Edge-TTS က Server (Colab) မှာ အသံထုတ်တာ။'),
-          ] else
-            const OrHint('Offline မှာ ဖုန်းရဲ့ Text-to-speech နဲ့ အသံထုတ်တယ်။ sidekick scene တွေကို အသံ နည်းနည်း ပိုမြင့်အောင် လုပ်ပေးတယ်၊ mood အလိုက် အမြန်နှုန်း အနည်းငယ် ပြောင်းတယ်။ Nara Mini / Edge-TTS ကို Online မှာပဲ သုံးလို့ရတယ်။'),
+          ] else ...[
+            NaraVoiceCard(key: const Key('or-nara-card'), enabled: !c.busy, pickers: _naraPickers(c)),
+            const OrHint('Offline မှာ Nara Mini v1 ကို ဖုန်းထဲမှာ run တယ် (Dual-Voice Banter လည်း Offline မှာ သုံးလို့ရတယ်)။ မဆွဲရသေးရင် ဖုန်း Text-to-speech ကို သုံးမယ် — sidekick ကို အသံ နည်းနည်းမြင့်ပြီး mood အလိုက် အမြန်နှုန်း အနည်းငယ် ပြောင်းတယ်။ Edge-TTS ကို Online မှာပဲ သုံးလို့ရတယ်။'),
+          ],
         ],
       ),
       const SizedBox(height: 14),

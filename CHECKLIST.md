@@ -1260,3 +1260,22 @@ Findings from reading the server (checked against what the app assumed):
 - Online needs a YouTube link: the server cannot take a video from the phone, and subtitles alone raise an error there.
 - The server cuts shorts as up to 3 single scenes; the app shows the first one.
 - Settings status line still counts four servers (Recap to Recap and Original Recap are not in it). Nothing was run on a real Colab or phone.
+## TE-101: Offline Burmese voice — Nara Mini v1 (ONNX) on the phone (2026-12-08)
+User: the offline narration failed ("Burmese voice is not installed on this phone") in Recap to Recap and Original Recap Studio. Upgrade it to **Nara Mini v1 (`YeeNyunn/nara-mini-v1`) via `onnxruntime-android`**, downloaded on demand, no weights in the APK.
+| Part | Check | Phone-tested |
+|---|---|---|
+| Burmese text → phoneme ids in **Dart** (`lib/core/nara/nara_frontend.dart`: normalize, syllables, G2P with the 85-word lexicon + 1219 mined rules, number words, `split_speech`, style row by token count) | `nara_frontend_test.dart` compares **every step** with what the real Python frontend produced for 16 sample texts (`test/fixtures/nara_golden.json`, written by `tools/nara/gen_nara_dart.py` from `third_party/nara-mini-v1`) | **No** |
+| `NaraMiniModelManager`: files, LFS-pointer / size / voice.json checks, SHA-256 from the repo's `SHA256SUMS` (hashed natively), progress, cancel, error messages, remove | `nara_offline_test.dart` (fake network + temp folder) | **No** (the real download was never run; real file sizes unknown) |
+| Routing `OfflineSpeech`: Nara first → phone TTS only if Nara is not downloaded (or fails) → clear "download it" error (`NaraDownloadNeededException`) | `nara_offline_test.dart` | **No** |
+| Renderers: R2R (one voice) and Original (main + sidekick, Dual-Voice Banter offline with all four voices); the WAV goes to `<files>/audio/` like system-TTS files, so RenderEngine / `deleteFile` are unchanged | `nara_offline_test.dart` (R2R through a fake engine) | **No** |
+| `NaraMiniTtsEngine.kt` on `MethodChannel("com.dramaflow.ai/nara_tts")`: `synthesizeToWav`, `sha256`, `release`; encoder → duration repeat → decoder, 24 kHz mono 16-bit WAV, 2 voices cached | Kotlin compiles on CI only; **no test** | **No** |
+| UI: `NaraVoiceCard` (voice pickers, "Download Offline Burmese Voice (Nara Mini v1)", progress, Ready badge, cancel) in Original Step 3 and R2R offline; also shown next to a "no offline voice" error; Settings → About has the Apache-2.0 attribution | `nara_ui_test.dart` | **No** |
+Decisions / honest limits:
+- **Not phone-tested, never run with the real model.** The ONNX input/output names (`tokens`,`style` → `durations`,`prosody`,`text`; decoder `prosody`,`text`,`style`) come from `synthesize.py`; the user's Colab only had Git-LFS pointer files. The engine falls back to input/output position when a name differs, but a different tensor layout would fail at run time.
+- **`synthesizeToWav` takes phoneme tokens, not raw text** (the G2P is in Dart so it can be tested on CI). `text` is passed along for messages only.
+- **English words and romanised names are skipped offline** (the original needs misaki + eSpeak). Text with no Burmese gives a clear message.
+- The Dart G2P is only as faithful as the golden samples show; unusual words may differ from the Python frontend.
+- `speed` scales the predicted durations (÷ speed); the Python reference has no speed option, so this is untested.
+- Model size is unknown until download (HEAD gives `x-linked-size`); the APK grows only by the onnxruntime library (about 15–20 MB per ABI, to be read from the CI APK). No resume of a broken download: it restarts.
+- Third-party: `third_party/nara-mini-v1` (LICENSE, NOTICE, reference sources, Apache-2.0) — modification notice in `third_party/README.md` and the generated Dart files.
+- Not merged into main.

@@ -45,6 +45,7 @@ jobs:
           cp native/SceneTools.kt "$(dirname "$f")/SceneTools.kt"
           cp native/AudioFx.kt "$(dirname "$f")/AudioFx.kt"
           cp native/ContactSheetHelper.kt "$(dirname "$f")/ContactSheetHelper.kt"
+          cp native/NaraMiniTtsEngine.kt "$(dirname "$f")/NaraMiniTtsEngine.kt"
           if [ -z "$DF_KEYSTORE_BASE64" ] || [ -z "$DF_KEY_PASSWORD" ]; then
             echo "::error::Signing secrets missing. Add repository secrets DF_KEYSTORE_BASE64 and DF_KEY_PASSWORD (Settings > Secrets and variables > Actions)."
             exit 1
