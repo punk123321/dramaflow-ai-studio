@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 
+import '../core/nara/nara_voice.dart';
 import '../core/original_recap.dart';
 import '../core/timeline.dart';
 import 'audio_channel.dart';
 import 'offline_recap_renderer.dart';
+import 'offline_speech.dart';
 import 'render_channel.dart';
 
 /// A thumbnail made on the phone: the picture file and the words on it.
@@ -25,25 +27,29 @@ class OriginalOfflineResult {
   final List<String> notes;
 }
 
-/// Offline mode of Original-to-Recap: the narration is made once with the phone's text-to-speech (the sidekick a little higher),
+/// Offline mode of Original-to-Recap: the narration is made once on the phone — Nara Mini v1 (main + sidekick voice), or the phone's own
+/// text-to-speech when that voice is not downloaded (the sidekick a little higher) —
 /// then the existing Media3 render engine makes the master video, the vertical short and the thumbnails.
 /// The scenes are turned into the same render job as every other recap (see [OfflineRecapRenderer.renderPlanned]).
 class OriginalRecapRenderer {
   OriginalRecapRenderer({
     OfflineRecapRenderer? inner,
-    this.speak = _speak,
+    this.speak,
+    OfflineSpeech? speech,
     this.makeThumbnail = _thumb,
     this.deleteAudio = AudioChannel.deleteFile,
-  }) : inner = inner ?? OfflineRecapRenderer();
+  })  : inner = inner ?? OfflineRecapRenderer(),
+        speech = speech ?? OfflineSpeech.instance;
 
   final OfflineRecapRenderer inner;
 
-  /// Replaceable in tests.
-  final Future<AudioFile> Function(String text, String name, double rate, double pitch) speak;
+  /// Replaceable in tests: when given it makes the clips and the Nara / system routing is skipped.
+  final Future<AudioFile> Function(String text, String name, double rate, double pitch)? speak;
+
+  /// Nara Mini v1 first (every one of its four voices works offline, so Dual-Voice Banter does too), system text-to-speech as the fallback.
+  final OfflineSpeech speech;
   final Future<String> Function(String videoUri, int atMs, String text, String name) makeThumbnail;
   final Future<void> Function(String path) deleteAudio;
-
-  static Future<AudioFile> _speak(String text, String name, double rate, double pitch) => AudioChannel.synthesize(text, name, rate: rate, pitch: pitch);
 
   static Future<String> _thumb(String videoUri, int atMs, String text, String name) async =>
       (await RenderChannel.makeThumbnail(videoUri: videoUri, atMs: atMs, text: text, name: name)).path;
@@ -56,6 +62,10 @@ class OriginalRecapRenderer {
         _ => 1.0,
       };
   static double pitchOf(String speaker) => speaker == 'sidekick' ? 1.2 : 1.0;
+
+  /// The Nara voice of a scene: the sidekick lines use the second voice only when Dual-Voice Banter is on.
+  static NaraVoice voiceOf(String speaker, bool dualVoice, NaraVoice main, NaraVoice sidekick) =>
+      dualVoice && speaker == 'sidekick' ? sidekick : main;
 
   /// [scenes] must be numbered 1..n in order ([renumberOriginal]).
   Future<OriginalOfflineResult> render({
@@ -73,6 +83,9 @@ class OriginalRecapRenderer {
     required bool makeShorts,
     required List<String> thumbnailTexts,
     MusicTrack? bgm,
+    NaraVoice mainVoice = NaraVoice.koBanyar,
+    NaraVoice sidekickVoice = NaraVoice.shoon,
+    bool dualVoice = false,
     void Function(double progress, String status)? onProgress,
     bool Function()? canceled,
   }) async {
@@ -90,13 +103,19 @@ class OriginalRecapRenderer {
         final text = s.text.trim();
         if (text.isEmpty) continue;
         try {
-          final f = await speak(text, 'orig_scene_${s.id}', rateOf(s.mood), pitchOf(s.speaker));
+          final name = 'orig_scene_${s.id}';
+          final say = speak;
+          final f = say != null
+              ? await say(text, name, rateOf(s.mood), pitchOf(s.speaker))
+              : await speech.speak(text, name, voice: voiceOf(s.speaker, dualVoice, mainVoice, sidekickVoice), rate: rateOf(s.mood), pitch: pitchOf(s.speaker));
           made.add(f.source);
           voices[s.id] = (path: f.source, durationMs: f.durationMs);
         } on PlatformException catch (e) {
           throw Exception('အသံထုတ်လို့ မရပါ (Scene ${s.id}): ${e.message ?? e.code} — ဖုန်း Text-to-speech ကို စစ်ပါ');
         }
       }
+
+      if (speak == null) await speech.release(); // the ONNX voices are not needed while the video renders
 
       // The music of the mood: one track the person picked, played quietly under the narration.
       final master = await inner.renderPlanned(

@@ -411,6 +411,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         'Project၊ script၊ အသံ အားလုံး ဒီဖုန်းထဲမှာပဲ သိမ်းတယ်။ မူရင်းဗီဒီယိုဖိုင်ကို ဘယ်တော့မှ မပြင်ပါဘူး။',
                         style: TextStyle(color: DfColors.muted, fontSize: 12),
                       ),
+                      SizedBox(height: 10),
+                      Text('Offline Burmese voice', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                      SizedBox(height: 4),
+                      Text(
+                        'Uses Nara Mini v1 by Nara contributors, a Kokoro-based Burmese and English speech model.\n'
+                        'https://naraaudio.app — https://huggingface.co/YeeNyunn/nara-mini-v1\n'
+                        'Licensed under Apache 2.0; see the accompanying LICENSE and NOTICE (third_party/nara-mini-v1). '
+                        'The voice files are downloaded on your request, not bundled in the app. The Burmese text-to-phoneme code in the app is a Dart translation of the model\'s Python frontend.',
+                        key: Key('nara-attribution'),
+                        style: TextStyle(color: DfColors.muted, fontSize: 11, height: 1.4),
+                      ),
                     ],
                   ),
                 ),

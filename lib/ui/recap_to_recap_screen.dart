@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
 
+import '../core/nara/nara_voice.dart';
 import '../core/recap_to_recap.dart';
 import '../core/timeline.dart';
 import '../data/ai_settings_repo.dart';
@@ -13,10 +14,12 @@ import '../data/backend_link_repo.dart';
 import '../data/handoff_repo.dart';
 import '../platform/audio_channel.dart';
 import '../platform/offline_recap_renderer.dart';
+import '../platform/offline_speech.dart';
 import '../platform/offline_youtube_downloader.dart';
 import '../platform/recap_to_recap_service.dart';
 import '../platform/render_channel.dart';
 import '../platform/video_import.dart';
+import 'nara_voice_card.dart';
 
 /// Recap to Recap, start to finish in one screen: a YouTube video (or an MP4 on the phone) -> a new recap plan with commentary
 /// -> editable scenes -> the finished MP4. Online = the person's own Colab server; Offline = everything on the phone.
@@ -73,6 +76,7 @@ class _RecapToRecapScreenState extends State<RecapToRecapScreen> {
   String _status = '';
   double _progress = 0;
   String? _error;
+  bool _needsNara = false; // the last error was "no offline voice": show the download button next to it
   String? _info;
   bool _keepSound = false;
   MusicTrack? _bgm;
@@ -179,6 +183,7 @@ class _RecapToRecapScreenState extends State<RecapToRecapScreen> {
     setState(() {
       _busy = false;
       _error = t;
+      _needsNara = e is NaraDownloadNeededException;
       _status = '';
     });
   }
@@ -188,6 +193,7 @@ class _RecapToRecapScreenState extends State<RecapToRecapScreen> {
       _busy = true;
       _cancel = false;
       _error = null;
+      _needsNara = false;
       _info = null;
       _status = status;
       _progress = 0;
@@ -434,6 +440,7 @@ class _RecapToRecapScreenState extends State<RecapToRecapScreen> {
         bgmDucking: _d.bgmDucking,
         videoHasSound: _d.sourceHasSound,
         bgm: _bgm,
+        naraVoice: NaraVoice.fromId(_d.naraVoice) ?? NaraVoice.defaultMain,
         canceled: () => _cancel,
         onProgress: (p, s) {
           if (mounted) setState(() {
@@ -687,6 +694,12 @@ class _RecapToRecapScreenState extends State<RecapToRecapScreen> {
           ),
         ]),
         if (_d.sourceUri.isNotEmpty) _hint('Video: ${_d.sourceName.isEmpty ? _d.sourceUri : _d.sourceName} · ${formatRecapTime(_d.sourceMs / 1000)}${_d.sourceHasSound ? ' · အသံပါ' : ' · ပုံသက်သက်'}'),
+        const SizedBox(height: 10),
+        NaraVoiceCard(
+          key: const Key('r2r-nara-card'),
+          enabled: !_busy,
+          pickers: [NaraPicker(key: 'r2r-nara-voice', label: 'အသံ', value: _d.naraVoice, onChanged: (v) => _change(_d.copyWith(naraVoice: v)))],
+        ),
         const Divider(height: 24, color: _border),
         const Text('Gemini chat နဲ့ Scene ရေးခိုင်းမယ်', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13)),
         const SizedBox(height: 8),
@@ -948,6 +961,15 @@ class _RecapToRecapScreenState extends State<RecapToRecapScreen> {
           ]),
         ],
         if (_error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_error!, key: const Key('r2r-error'), style: TextStyle(color: Colors.red.shade300, fontSize: 13))),
+        if (_needsNara && _error != null && !_online)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: NaraVoiceCard(
+              key: const Key('r2r-nara-prompt'),
+              enabled: !_busy,
+              pickers: [NaraPicker(key: 'r2r-nara-voice2', label: 'အသံ', value: _d.naraVoice, onChanged: (v) => _change(_d.copyWith(naraVoice: v)))],
+            ),
+          ),
         if (_info != null && _error == null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_info!, key: const Key('r2r-info'), style: const TextStyle(color: Colors.greenAccent, fontSize: 13))),
         for (final w in warns.where((w) => !w.contains('Scene မရှိ')).take(3)) _hint('⚠ $w'),
         if (_outPath != null) ...[

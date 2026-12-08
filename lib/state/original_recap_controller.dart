@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../core/nara/nara_voice.dart';
 import '../core/original_recap.dart';
 import '../core/recap_to_recap.dart' show recapFileName;
 import '../core/timeline.dart';
@@ -13,6 +14,7 @@ import '../data/video_info.dart';
 import '../platform/audio_channel.dart';
 import '../platform/contact_sheet_bridge.dart';
 import '../platform/handoff_channel.dart';
+import '../platform/offline_speech.dart';
 import '../platform/original_recap_renderer.dart';
 import '../platform/original_recap_service.dart';
 import '../platform/render_channel.dart';
@@ -85,6 +87,8 @@ class OriginalRecapController extends ChangeNotifier {
   final Future<String?> Function(String path, String name) saveGallery;
   final Future<Directory> Function() outputDir;
 
+  /// The last error was "no offline voice": the screen shows the Nara download button next to it.
+  bool needsNaraDownload = false;
   OriginalDraft draft = const OriginalDraft();
   SeriesLibrary library = const SeriesLibrary();
   bool loaded = false;
@@ -170,6 +174,7 @@ class OriginalRecapController extends ChangeNotifier {
     busy = true;
     _cancel = false;
     error = null;
+    needsNaraDownload = false;
     info = null;
     status = s;
     progress = 0;
@@ -186,6 +191,7 @@ class OriginalRecapController extends ChangeNotifier {
     busy = false;
     status = '';
     error = e is PlatformException ? (e.message ?? e.code) : e.toString().replaceFirst('Exception: ', '');
+    needsNaraDownload = e is NaraDownloadNeededException;
     _notify();
   }
 
@@ -631,6 +637,9 @@ class OriginalRecapController extends ChangeNotifier {
         makeShorts: draft.autoShorts,
         thumbnailTexts: draft.autoThumbs ? draft.thumbnailTexts : const [],
         bgm: bgm,
+        mainVoice: NaraVoice.fromId(draft.naraMain) ?? NaraVoice.defaultMain,
+        sidekickVoice: NaraVoice.fromId(draft.naraSide) ?? NaraVoice.defaultSide,
+        dualVoice: draft.dualVoice,
         canceled: () => _cancel,
         onProgress: _progress,
       );

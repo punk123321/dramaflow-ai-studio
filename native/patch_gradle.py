@@ -22,6 +22,10 @@ lines = []
 for m in mods:
     lines.append('    implementation("androidx.media3:%s:%s")' % (m, V) if kts
                  else "    implementation 'androidx.media3:%s:%s'" % (m, V))
+# Nara Mini v1 offline Burmese voice: ONNX Runtime for Android (the model files are downloaded by the user, not bundled).
+ORT = "1.23.2"
+lines.append('    implementation("com.microsoft.onnxruntime:onnxruntime-android:%s")' % ORT if kts
+             else "    implementation 'com.microsoft.onnxruntime:onnxruntime-android:%s'" % ORT)
 s += "\ndependencies {\n" + "\n".join(lines) + "\n}\n"
 open(path, "w", encoding="utf-8").write(s)
 print("gradle patched:", path)

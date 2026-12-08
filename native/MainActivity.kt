@@ -108,6 +108,11 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+        // Offline Burmese voice (Nara Mini v1, ONNX on the phone).
+        val naraTts = NaraMiniTtsEngine(this)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.dramaflow.ai/nara_tts").setMethodCallHandler { call, result ->
+            if (!naraTts.handle(call.method, call.arguments as? Map<*, *>, result)) result.notImplemented()
+        }
         ch.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "pickVideo" -> startPickVideo(result)

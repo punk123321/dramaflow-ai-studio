@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 
+import '../core/nara/nara_voice.dart';
 import '../core/recap_to_recap.dart';
 import '../core/timeline.dart';
 import 'audio_channel.dart';
+import 'offline_speech.dart';
 import 'render_channel.dart';
 
 class OfflineRenderResult {
@@ -18,22 +20,26 @@ class OfflineRenderResult {
 }
 
 /// Offline mode: makes the finished MP4 on the phone with the app's own Android Media3 renderer (native/RenderEngine.kt).
-/// The narration is the phone's text-to-speech. The original video file is only read.
+/// The narration is Nara Mini v1 on the phone (once the voice is downloaded), else the phone's own text-to-speech.
+/// The original video file is only read.
 class OfflineRecapRenderer {
   OfflineRecapRenderer({
-    this.speak = _speak,
+    this.speak,
+    OfflineSpeech? speech,
     this.start = RenderChannel.start,
     Stream<RenderEvent>? events,
     this.deleteAudio = AudioChannel.deleteFile,
-  }) : _events = events;
+  })  : _events = events,
+        speech = speech ?? OfflineSpeech.instance;
 
-  /// Replaceable in tests.
-  final Future<AudioFile> Function(String text, String name, double rate) speak;
+  /// Replaceable in tests: when given it makes the clips and the Nara / system routing is skipped.
+  final Future<AudioFile> Function(String text, String name, double rate)? speak;
+
+  /// Nara Mini v1 first, system text-to-speech as the fallback.
+  final OfflineSpeech speech;
   final Future<void> Function(Map<String, Object?> job) start;
   final Future<void> Function(String path) deleteAudio;
   final Stream<RenderEvent>? _events;
-
-  static Future<AudioFile> _speak(String text, String name, double rate) => AudioChannel.synthesize(text, name, rate: rate);
 
   /// [videoUri] a `content://` or `file://` link. [sourceMs] and [sourceAspect] are the real size of that video.
   Future<OfflineRenderResult> render({
@@ -50,6 +56,7 @@ class OfflineRecapRenderer {
     required bool videoHasSound,
     MusicTrack? bgm,
     double speechRate = 1.0,
+    NaraVoice naraVoice = NaraVoice.koBanyar,
     void Function(double progress, String status)? onProgress,
     bool Function()? canceled,
   }) async {
@@ -64,13 +71,17 @@ class OfflineRecapRenderer {
         final text = s.text.trim();
         if (text.isEmpty) continue;
         try {
-          final f = await speak(text, 'r2r_scene_${s.id}', speechRate);
+          final name = 'r2r_scene_${s.id}';
+          final say = speak;
+          final f = say != null ? await say(text, name, speechRate) : await speech.speak(text, name, voice: naraVoice, rate: speechRate);
           made.add(f.source);
           voices[s.id] = (path: f.source, durationMs: f.durationMs);
         } on PlatformException catch (e) {
           throw Exception('အသံထုတ်လို့ မရပါ (Scene ${s.id}): ${e.message ?? e.code} — ဖုန်း Text-to-speech ကို စစ်ပါ');
         }
       }
+
+      if (speak == null) await speech.release(); // the ONNX voices are not needed while the video renders
 
       return await renderPlanned(
         name: name,

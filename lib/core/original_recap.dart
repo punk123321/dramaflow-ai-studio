@@ -500,6 +500,9 @@ List<RecapScene> toRecapScenes(List<OriginalScene> l) => [
 
 List<String> checkOriginalScenes(List<OriginalScene> l, double durationSec) => checkRecapScenes(toRecapScenes(l), durationSec);
 
+const _naraIds = {'ko-banyar', 'htet-myat', 'shoon', 'thazin'};
+String _naraId(String v, String d) => _naraIds.contains(v) ? v : d;
+
 /// Everything the wizard keeps between sessions.
 class OriginalDraft {
   const OriginalDraft({
@@ -524,6 +527,8 @@ class OriginalDraft {
     this.engine = 'nara_mini',
     this.mainVoice = 'Ko Banyar',
     this.sidekickVoice = 'Shoon',
+    this.naraMain = 'ko-banyar',
+    this.naraSide = 'shoon',
     this.autoSfx = true,
     this.moodBgm = true,
     this.vertical = false,
@@ -560,6 +565,10 @@ class OriginalDraft {
   final String engine;
   final String mainVoice;
   final String sidekickVoice;
+
+  /// Offline narration (Nara Mini v1 on the phone): the main and the sidekick voice ids (`ko-banyar`, `htet-myat`, `shoon`, `thazin`).
+  final String naraMain;
+  final String naraSide;
   final bool autoSfx;
   final bool moodBgm;
   final bool vertical;
@@ -596,6 +605,8 @@ class OriginalDraft {
     String? engine,
     String? mainVoice,
     String? sidekickVoice,
+    String? naraMain,
+    String? naraSide,
     bool? autoSfx,
     bool? moodBgm,
     bool? vertical,
@@ -632,6 +643,8 @@ class OriginalDraft {
         engine: engine ?? this.engine,
         mainVoice: mainVoice ?? this.mainVoice,
         sidekickVoice: sidekickVoice ?? this.sidekickVoice,
+        naraMain: naraMain ?? this.naraMain,
+        naraSide: naraSide ?? this.naraSide,
         autoSfx: autoSfx ?? this.autoSfx,
         moodBgm: moodBgm ?? this.moodBgm,
         vertical: vertical ?? this.vertical,
@@ -669,6 +682,8 @@ class OriginalDraft {
         'engine': engine,
         'mainVoice': mainVoice,
         'sidekickVoice': sidekickVoice,
+        'naraMain': naraMain,
+        'naraSide': naraSide,
         'autoSfx': autoSfx,
         'moodBgm': moodBgm,
         'vertical': vertical,
@@ -726,6 +741,8 @@ class OriginalDraft {
         engine: engine,
         mainVoice: voicesOf(engine).containsKey(str('mainVoice', '')) ? str('mainVoice', '') : voicesOf(engine).keys.first,
         sidekickVoice: voicesOf(engine).containsKey(str('sidekickVoice', '')) ? str('sidekickVoice', '') : voicesOf(engine).keys.last,
+        naraMain: _naraId(str('naraMain', ''), 'ko-banyar'),
+        naraSide: _naraId(str('naraSide', ''), 'shoon'),
         autoSfx: b('autoSfx', true),
         moodBgm: b('moodBgm', true),
         vertical: b('vertical', false),
