@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
-import '../core/nara/nara_voice.dart';
 import '../core/original_recap.dart';
 import '../core/recap_to_recap.dart' show recapLanguages;
 import '../state/original_recap_controller.dart';

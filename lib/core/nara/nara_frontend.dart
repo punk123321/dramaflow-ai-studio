@@ -259,8 +259,6 @@ class NaraFrontend {
   }
 
   // ------------------------------------------------------------------ mined rules
-  static const Set<String> _tones = {'\u{2c0}', '\u{2e5}', '\u{2e7}', '\u{2e9}', '\u{2e8}', '\u{2e6}'};
-
   static bool _listEq(List<String> a, List<String> b) {
     if (a.length != b.length) return false;
     for (var i = 0; i < a.length; i++) {
@@ -540,7 +538,8 @@ class NaraFrontend {
       final g = m[0]!;
       return RegExp('[\u{1040}-\u{1049}]').hasMatch(g) ? g.replaceAll('\u{101d}', '\u{1040}') : g;
     });
-    text = text.replaceAllMapped(_num, (m) {
+    text = text.replaceAllMapped(_num, (match) {
+      final m = match as RegExpMatch;
       final raw = _toAscii(m.namedGroup('n')!).replaceAll(',', '');
       final frac = m.namedGroup('frac');
       String out;
