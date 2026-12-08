@@ -42,12 +42,14 @@ BackendLink? parseBackendLink(String text) {
   return BackendLink(base: base, token: c.token);
 }
 
-/// Which of the four servers answered.
+/// Which of the six servers behind the one address answered.
 class BackendStatus {
-  const BackendStatus({this.recap = false, this.news = false, this.shorts = false, this.dhamma = false});
+  const BackendStatus({this.recap = false, this.news = false, this.shorts = false, this.dhamma = false, this.r2r = false, this.original = false});
   final bool recap;
   final bool news;
   final bool shorts;
   final bool dhamma;
-  int get count => [recap, news, shorts, dhamma].where((x) => x).length;
+  final bool r2r;
+  final bool original;
+  int get count => [recap, news, shorts, dhamma, r2r, original].where((x) => x).length;
 }

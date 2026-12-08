@@ -1279,3 +1279,8 @@ Decisions / honest limits:
 - Model size is unknown until download (HEAD gives `x-linked-size`); the APK grows only by the onnxruntime library (about 15–20 MB per ABI, to be read from the CI APK). No resume of a broken download: it restarts.
 - Third-party: `third_party/nara-mini-v1` (LICENSE, NOTICE, reference sources, Apache-2.0) — modification notice in `third_party/README.md` and the generated Dart files.
 - Not merged into main.
+
+## TE-102: small fixes after TE-100 / TE-101 (2026-12-09)
+- **Settings → server status** now checks all six servers behind the one address (added Recap to Recap `/r2r/health` and Original Recap `/orig/health`; it counted four). `backend_link_test.dart` updated. CI-checked only.
+- **Online Nara in the all-in-one Colab notebook (Cell 5i):** `git clone` of the Hugging Face repo gives Git-LFS pointer files (133 bytes), and the Original Recap server calls `synthesize.py --speaker "Ko Banyar"` while the real CLI is `--voice ko-banyar` (so it always fell back to Edge-TTS). Cell 5i now downloads with `huggingface_hub.snapshot_download` (checks the .onnx sizes) and puts a small wrapper in front of `synthesize.py` that turns `--speaker` into `--voice` (the original stays as `synthesize_orig.py`). `original_recap_backend.py` is NOT touched. The wrapper was run here against a fake script (argument mapping only). **Never run in Colab, never run with the real model.**
+- Not fixed: the stand-alone `tools/original_recap/DramaFlow_Original_Recap_Colab.ipynb` still has the old `git clone` cell (it is the user's file).
