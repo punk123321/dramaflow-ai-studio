@@ -173,7 +173,7 @@ void main() {
       addTearDown(t.view.reset);
       final docs = _MemDocs();
       docs.m['-1/${OriginalRecapController.draftKind}'] = const OriginalDraft(mode: OriginalMode.offline, step: 2, dualVoice: true).encode();
-      final c = OriginalRecapController(docs: docs, readClipboard: () async => null);
+      final c = OriginalRecapController(docs: docs, readClipboard: () async => null, loadGeminiKey: () async => '', loadLinked: () async => '');
       await t.pumpWidget(MaterialApp(home: OriginalRecapStudioScreen(key: UniqueKey(), controller: c)));
       await t.pump();
       await t.pump();
@@ -199,7 +199,7 @@ void main() {
       addTearDown(t.view.reset);
       final docs = _MemDocs();
       docs.m['-1/${OriginalRecapController.draftKind}'] = const OriginalDraft(mode: OriginalMode.offline, step: 2).encode();
-      final c = OriginalRecapController(docs: docs, readClipboard: () async => null);
+      final c = OriginalRecapController(docs: docs, readClipboard: () async => null, loadGeminiKey: () async => '', loadLinked: () async => '');
       await t.pumpWidget(MaterialApp(home: OriginalRecapStudioScreen(key: UniqueKey(), controller: c)));
       await t.pump();
       await t.pump();
@@ -222,7 +222,7 @@ void main() {
         localAspect: 1.77,
         scenes: const [OriginalScene(id: 1, sourceStart: 1, sourceEnd: 7, text: 'မင်္ဂလာပါ။')],
       ).encode();
-      final c = OriginalRecapController(docs: docs, renderer: _NoVoiceRenderer(), readClipboard: () async => null);
+      final c = OriginalRecapController(docs: docs, renderer: _NoVoiceRenderer(), readClipboard: () async => null, loadGeminiKey: () async => '', loadLinked: () async => '');
       await t.pumpWidget(MaterialApp(home: OriginalRecapStudioScreen(key: UniqueKey(), controller: c)));
       await t.pump();
       await t.pump();

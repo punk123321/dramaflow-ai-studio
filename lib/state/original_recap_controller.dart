@@ -9,6 +9,8 @@ import '../core/nara/nara_voice.dart';
 import '../core/original_recap.dart';
 import '../core/recap_to_recap.dart' show recapFileName;
 import '../core/timeline.dart';
+import '../data/ai_settings_repo.dart';
+import '../data/backend_link_repo.dart';
 import '../data/handoff_repo.dart';
 import '../data/video_info.dart';
 import '../platform/audio_channel.dart';
@@ -43,6 +45,10 @@ class OriginalResult {
   final List<String> notes;
 }
 
+Future<String> _loadGeminiKey() async => (await AiSettingsRepo().load()).apiKey;
+
+Future<String> _loadLinked() async => (await BackendLinkRepo().load())?.originalUrl ?? '';
+
 Future<String?> _readClipboard() async => (await Clipboard.getData(Clipboard.kTextPlain))?.text;
 
 Future<Directory> _outputDir() async {
@@ -66,6 +72,8 @@ class OriginalRecapController extends ChangeNotifier {
     this.exportFile = AudioChannel.export,
     this.saveGallery = RenderChannel.saveToGallery,
     this.outputDir = _outputDir,
+    this.loadGeminiKey = _loadGeminiKey,
+    this.loadLinked = _loadLinked,
   })  : service = service ?? OriginalRecapService(),
         renderer = renderer ?? OriginalRecapRenderer(),
         contactSheet = contactSheet ?? ContactSheetBridge(),
@@ -89,9 +97,15 @@ class OriginalRecapController extends ChangeNotifier {
 
   /// The last error was "no offline voice": the screen shows the Nara download button next to it.
   bool needsNaraDownload = false;
+
+  /// The Gemini key from Settings (the server writes the story with it) and the Original Recap address made from the one Colab address.
+  final Future<String> Function() loadGeminiKey;
+  final Future<String> Function() loadLinked;
+
   OriginalDraft draft = const OriginalDraft();
   SeriesLibrary library = const SeriesLibrary();
   bool loaded = false;
+  String geminiKey = '';
 
   /// Goes up when the whole series memory is replaced from outside (picked, deleted, applied) so the text boxes reload.
   int seriesRevision = 0;
@@ -137,17 +151,26 @@ class OriginalRecapController extends ChangeNotifier {
 
   // ---------------------------------------------------------------- load / save
 
-  /// [linkedUrl]: the Recap address made from the one Colab address in Settings (empty when none).
-  Future<void> init({String linkedUrl = ''}) async {
+  /// Loads the draft, the saved series, the Gemini key and the address made from the one Colab address in Settings.
+  Future<void> init() async {
     var raw = '';
     var lib = '';
+    var linkedUrl = '';
     try {
       raw = await docs.getDoc(_pid, draftKind) ?? '';
       lib = await docs.getDoc(_pid, seriesKind) ?? '';
     } catch (_) {}
+    try {
+      geminiKey = (await loadGeminiKey()).trim();
+    } catch (_) {}
+    try {
+      linkedUrl = await loadLinked();
+    } catch (_) {}
     draft = OriginalDraft.decode(raw);
     library = SeriesLibrary.decode(lib);
-    if (draft.backendUrl.trim().isEmpty && linkedUrl.isNotEmpty) draft = draft.copyWith(backendUrl: linkedUrl);
+    // The one Colab address changes every run: an empty address, or one that came from it (ends in /orig), follows the saved one.
+    final have = draft.backendUrl.trim();
+    if (linkedUrl.isNotEmpty && (have.isEmpty || have.endsWith('/orig'))) draft = draft.copyWith(backendUrl: linkedUrl);
     loaded = true;
     _notify();
     if (draft.mode == OriginalMode.online && draft.backendUrl.trim().isNotEmpty) unawaited(checkBackend());
@@ -434,8 +457,10 @@ class OriginalRecapController extends ChangeNotifier {
   }
 
   Future<void> analyzeOnline() async {
-    if (draft.url.trim().isEmpty && draft.notes.trim().isEmpty) {
-      error = 'YouTube link (သို့) စာတန်း/မှတ်စု ထည့်ပါ';
+    if (draft.url.trim().isEmpty) {
+      // Server v2.1.0 reads a YouTube link or a file already on the server; it cannot take the video from the phone, and the
+      // subtitles alone (without a video) are not enough for it.
+      error = 'YouTube link ထည့်ပါ (Online မှာ Server က video ကို ကိုယ်တိုင် ဒေါင်းတယ်၊ ဖုန်းထဲက MP4 ကို Offline မှာ သုံးပါ)';
       _notify();
       return;
     }
@@ -454,6 +479,7 @@ class OriginalRecapController extends ChangeNotifier {
         dualVoice: draft.dualVoice,
         visionSheet: draft.visionSheet,
         series: draft.series,
+        geminiApiKey: geminiKey,
       );
       backendOnline = true;
       _applyPlan(plan);

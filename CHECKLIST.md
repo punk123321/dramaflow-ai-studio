@@ -1246,6 +1246,20 @@ Decisions / honest limits:
 - Offline limits: Nara Mini / Edge-TTS voices are server engines — offline uses the phone's own TTS; Auto SFX needs sound files the app does not have, so it is off offline; Mood BGM offline is one track the person picks, at a fixed low level; the Contact Sheet is saved with the system "save" (no share sheet) and the person attaches it in the Gemini chat by hand.
 - Nothing was compiled or run on a phone; only GitHub Actions compiles and tests it. Not merged into main.
 
+## TE-100: Original Recap server — read, put behind the one address, app matched to it (2026-12-07)
+User attached `dramaflow_original_recap_backend_only.zip` (`original_recap_backend.py` v2.1.0 + its Colab notebook), kept byte for byte in `tools/original_recap/`.
+| Part | Check | Phone-tested |
+|---|---|---|
+| Gateway `/orig/...` → port 8004 (prefix removed) | `tools/gateway/test_gateway.py` (3 passed locally) | **No** |
+| All-in-one notebook: Cell 5i (packages + Nara Mini, optional) + Original Recap cell + `START_ORIGINAL` / `GEMINI_API_KEY` in the Launcher | `build_all_in_one_notebook.py --check`; the bash cells were run locally and the written file is identical to the source; the Launcher parses. Never run on a real Colab | **No** |
+| App: `BackendLink.originalUrl` (`…/orig`), Backend URL follows it, Gemini key from Settings sent as `gemini_api_key`, YouTube link required online, master download falls back to `…/download/{job}_master` | `backend_link_test.dart`, `original_recap_test.dart` (fake server), `original_recap_studio_screen_test.dart` | **No** |
+Findings from reading the server (checked against what the app assumed):
+- `/status` field names match (`output_url`, `shorts_urls`, `thumbnail_urls` as paths, `error_message`, `status` queued/processing/completed/failed). Titles and thumbnail texts come only from `/analyze`; the app keeps those.
+- The server ignores `sfx`, mood BGM and `motion_type`: Auto SFX and Mood BGM are shown off online with a plain note; zoom is offline-only.
+- Without a Gemini key the server only splits the subtitles into scenes (no story): the app warns when Settings has no key.
+- Online needs a YouTube link: the server cannot take a video from the phone, and subtitles alone raise an error there.
+- The server cuts shorts as up to 3 single scenes; the app shows the first one.
+- Settings status line still counts four servers (Recap to Recap and Original Recap are not in it). Nothing was run on a real Colab or phone.
 ## TE-101: Offline Burmese voice — Nara Mini v1 (ONNX) on the phone (2026-12-08)
 User: the offline narration failed ("Burmese voice is not installed on this phone") in Recap to Recap and Original Recap Studio. Upgrade it to **Nara Mini v1 (`YeeNyunn/nara-mini-v1`) via `onnxruntime-android`**, downloaded on demand, no weights in the APK.
 | Part | Check | Phone-tested |

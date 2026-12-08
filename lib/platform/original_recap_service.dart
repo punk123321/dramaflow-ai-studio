@@ -160,6 +160,7 @@ class OriginalRecapService {
     required bool dualVoice,
     required bool visionSheet,
     SeriesMemory? series,
+    String? geminiApiKey,
   }) async {
     final yt = youtubeUrl?.trim() ?? '';
     final srt = srtText?.trim() ?? '';
@@ -180,6 +181,7 @@ class OriginalRecapService {
         'enable_dual_voice_banter': dualVoice,
         'enable_vision_contact_sheet': visionSheet,
         'series_memory': series == null || series.isEmpty ? null : series.toJson(),
+        'gemini_api_key': geminiApiKey == null || geminiApiKey.trim().isEmpty ? null : geminiApiKey.trim(),
       },
     );
     return originalPlanFromMap(_object(st, body));
@@ -275,8 +277,8 @@ class OriginalRecapService {
     return urlOrPath.startsWith('/') ? '$b$urlOrPath' : '$b/$urlOrPath';
   }
 
-  /// The master video's download address when the server names none.
-  String defaultDownloadUrl(String baseUrl, String jobId) => '${_base(baseUrl)}$_prefix/download/${Uri.encodeComponent(jobId)}';
+  /// The master video's download address when the server names none (server v2.1.0 saves it as `<job_id>_master`).
+  String defaultDownloadUrl(String baseUrl, String jobId) => '${_base(baseUrl)}$_prefix/download/${Uri.encodeComponent('${jobId}_master')}';
 
   /// Saves one file of the server to [savePath]; [onProgress] gets 0..1.
   Future<void> download({required String url, required String savePath, required void Function(double progress) onProgress}) async {

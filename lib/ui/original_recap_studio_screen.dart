@@ -274,12 +274,13 @@ class _Step1 extends StatelessWidget {
             suffix: IconButton(key: const Key('or-health-check'), icon: const Icon(Icons.wifi_tethering_rounded, size: 20), tooltip: 'စစ်ကြည့်', onPressed: c.busy ? null : c.checkBackend),
           ),
           const SizedBox(height: 12),
-          OrText(key: const Key('or-url'), value: d.url, hint: 'YouTube link / Video link', keyboard: TextInputType.url, onChanged: (v) => c.update(d.copyWith(url: v))),
+          OrText(key: const Key('or-url'), value: d.url, hint: 'YouTube link', keyboard: TextInputType.url, onChanged: (v) => c.update(d.copyWith(url: v))),
+          const OrHint('Server က ဒီ link ကို ကိုယ်တိုင် ဒေါင်းတယ် — ဖုန်းထဲက MP4 ကို Online မှာ မပို့နိုင်ပါ (Offline ကို သုံးပါ)။'),
           const SizedBox(height: 4),
           OrSwitch(
             key: const Key('or-vision'),
             title: 'Vision Contact Sheet',
-            sub: 'Server က ပုံတွေကိုပါ ကြည့်ပြီး Script ရေးမယ် (ပိုတိကျ၊ ပိုကြာ)',
+            sub: 'Server က 4x4 ပုံစာရွက် လုပ်ပြီး Gemini ကို ပို့မယ် (Gemini key လိုတယ်)',
             value: d.visionSheet,
             onChanged: c.busy ? null : (v) => c.update(d.copyWith(visionSheet: v)),
           ),
@@ -503,6 +504,7 @@ class _Step2 extends StatelessWidget {
       if (c.online)
         OrCard(title: 'Script', icon: Icons.auto_awesome_rounded, children: [
           FilledButton.icon(key: const Key('or-generate'), style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)), onPressed: c.busy ? null : c.analyzeOnline, icon: const Icon(Icons.auto_awesome_rounded), label: const Text('Generate Script')),
+          if (c.geminiKey.isEmpty) const OrHint('⚠ Settings ထဲမှာ Gemini key မရှိသေးဘူး — Server က key မပါရင် ဇာတ်လမ်းမရေးဘဲ စာတန်းကိုပဲ အပိုင်းခွဲတယ်။ Server ကိုယ်တိုင်မှာ GEMINI_API_KEY ထည့်ထားရင် ရတယ်။'),
           if (d.scenes.isNotEmpty) OrHint('လက်ရှိ Scene ${d.scenes.length} ခု ရှိတယ် (ပြန် Generate လုပ်ရင် အစားထိုးမယ်)'),
         ])
       else
@@ -608,16 +610,16 @@ class _Step3 extends StatelessWidget {
           OrSwitch(
             key: const Key('or-sfx'),
             title: 'Auto SFX',
-            sub: c.online ? 'Scene မှာ ရွေးထားတဲ့ sound effect တွေကို server က ထည့်မယ်' : 'Offline မှာ sound effect ဖိုင် မပါလို့ မသုံးနိုင်ပါ (Online မှာပဲ)',
-            value: d.autoSfx,
-            onChanged: c.busy || !c.online ? null : (v) => c.update(d.copyWith(autoSfx: v)),
+            sub: c.online ? 'Server v2.1.0 မှာ sound effect မပါသေးလို့ မသုံးနိုင်ပါ' : 'Offline မှာ sound effect ဖိုင် မပါလို့ မသုံးနိုင်ပါ',
+            value: d.autoSfx && !c.online,
+            onChanged: null,
           ),
           OrSwitch(
             key: const Key('or-bgm'),
             title: 'Mood BGM',
-            sub: c.online ? 'Mood အလိုက် BGM ကို server က ထည့်မယ်' : 'ကိုယ်ရွေးတဲ့ BGM တစ်ပုဒ်ကို အသံပြောနေစဉ် အဆင့်နိမ့်ပြီး ထည့်မယ်',
-            value: d.moodBgm,
-            onChanged: c.busy ? null : (v) => c.update(d.copyWith(moodBgm: v)),
+            sub: c.online ? 'Server v2.1.0 မှာ BGM မပါသေးလို့ မသုံးနိုင်ပါ (Offline မှာ ကိုယ်ရွေးတဲ့ BGM တစ်ပုဒ် ထည့်လို့ရ)' : 'ကိုယ်ရွေးတဲ့ BGM တစ်ပုဒ်ကို အသံပြောနေစဉ် အဆင့်နိမ့်ပြီး ထည့်မယ်',
+            value: d.moodBgm && !c.online,
+            onChanged: c.busy || c.online ? null : (v) => c.update(d.copyWith(moodBgm: v)),
           ),
           if (!c.online && d.moodBgm)
             Row(children: [
