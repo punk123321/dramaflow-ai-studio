@@ -234,6 +234,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           _statusChip('News Video', st?.news),
                           _statusChip('Shorts', st?.shorts),
                           _statusChip('Dhamma', st?.dhamma),
+                          _statusChip('Recap to Recap', st?.r2r),
+                          _statusChip('Original Recap', st?.original),
                         ]),
                       ],
                       const SizedBox(height: 8),

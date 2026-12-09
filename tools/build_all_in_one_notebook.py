@@ -112,9 +112,46 @@ def orig_setup_cell():
 !apt-get install -y -qq espeak-ng > /dev/null 2>&1
 !pip -q install --upgrade yt-dlp edge-tts google-genai faster-whisper nest_asyncio pydantic huggingface_hub onnxruntime soundfile
 # Nara Mini v1 (မရရင် Edge-TTS နဲ့ အစားထိုးပြီး ဆက်သွားမယ်)
-!git clone https://huggingface.co/YeeNyunn/nara-mini-v1 /content/nara-mini-v1 || true
-!pip -q install -r /content/nara-mini-v1/requirements.txt || true
-print("Original Recap Studio packages ready")'''
+# `git clone` က model ဖိုင်တွေကို Git-LFS pointer (၁၃၃ byte) အဖြစ်ပဲ ယူတတ်လို့ huggingface_hub နဲ့ အစစ်ကို ဆွဲတယ်
+import os, sys, subprocess, textwrap
+from pathlib import Path
+NARA = Path("/content/nara-mini-v1")
+try:
+    from huggingface_hub import snapshot_download
+    snapshot_download(repo_id="YeeNyunn/nara-mini-v1", local_dir=str(NARA),
+                      allow_patterns=["*.py", "*.json", "*.txt", "*.tsv", "LICENSE", "NOTICE", "SHA256SUMS", "frontend/*", "onnx/*"])
+    if (NARA / "requirements.txt").exists():
+        subprocess.run([sys.executable, "-m", "pip", "-q", "install", "-r", str(NARA / "requirements.txt")], check=False)
+    small = [f.name for f in NARA.glob("onnx/*/*.onnx") if f.stat().st_size < 100_000]
+    if small:
+        print("⚠ Nara model ဖိုင်တချို့ pointer ပဲ ရှိနေတယ် (Edge-TTS နဲ့ အစားထိုးမယ်):", small[:3])
+except Exception as e:
+    print("⚠ Nara Mini ဆွဲလို့ မရဘူး — Edge-TTS နဲ့ ဆက်သွားမယ်:", e)
+
+# Original Recap server က `synthesize.py --speaker "Ko Banyar" ...` လို့ ခေါ်တယ်၊ Nara ရဲ့ တကယ့် CLI က `--voice ko-banyar`။
+# server ဖိုင်ကို မပြင်ဘဲ ကြားခံ (wrapper) လေးနဲ့ ဆက်ပေးတယ် — မူရင်းကို synthesize_orig.py ဆိုပြီး ထားတယ်။
+real, orig = NARA / "synthesize.py", NARA / "synthesize_orig.py"
+if real.exists() and not orig.exists():
+    real.rename(orig)
+if orig.exists():
+    real.write_text(textwrap.dedent("""\\
+        import runpy, sys
+        from pathlib import Path
+        VOICES = {"ko banyar": "ko-banyar", "htet myat": "htet-myat", "shoon": "shoon", "thazin": "thazin"}
+        argv, out, i = sys.argv[1:], [], 0
+        while i < len(argv):
+            if argv[i] == "--speaker" and i + 1 < len(argv):
+                v = argv[i + 1].strip().lower()
+                out += ["--voice", VOICES.get(v, v.replace(" ", "-"))]
+                i += 2
+            else:
+                out.append(argv[i])
+                i += 1
+        target = str(Path(__file__).with_name("synthesize_orig.py"))
+        sys.argv = [target] + out
+        runpy.run_path(target, run_name="__main__")
+    """), encoding="utf-8")
+print("Original Recap Studio packages ready · Nara Mini:", "OK" if orig.exists() else "မရ (Edge-TTS သုံးမယ်)")'''
 
 
 def orig_cell():
