@@ -79,13 +79,13 @@ void main() {
       final seen = <String>[];
       server.listen((req) async {
         seen.add(req.uri.path);
-        req.response.statusCode = const {'/health', '/news/health', '/api/health'}.contains(req.uri.path) ? 200 : 404;
+        req.response.statusCode = const {'/health', '/news/health', '/api/health', '/orig/health'}.contains(req.uri.path) ? 200 : 404;
         await req.response.close();
       });
       final r = await checkBackendLink(BackendLink(base: 'http://127.0.0.1:${server.port}', token: 't'));
-      expect((r.recap, r.news, r.shorts, r.dhamma), (true, true, false, true));
-      expect(r.count, 3);
-      expect(seen..sort(), ['/api/health', '/health', '/news/health', '/shorts/health']);
+      expect((r.recap, r.news, r.shorts, r.dhamma, r.r2r, r.original), (true, true, false, true, false, true));
+      expect(r.count, 4);
+      expect(seen..sort(), ['/api/health', '/health', '/news/health', '/orig/health', '/r2r/health', '/shorts/health']);
       await server.close(force: true);
     });
 
